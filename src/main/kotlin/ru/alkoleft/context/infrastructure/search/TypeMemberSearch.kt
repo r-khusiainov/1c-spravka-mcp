@@ -11,36 +11,30 @@ import ru.alkoleft.context.business.entities.Definition
 import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.valueobjects.ApiType
 import ru.alkoleft.context.infrastructure.search.SimpleSearchEngine.SearchResult
-import ru.alkoleft.context.infrastructure.search.indexes.Indexes
 
 class TypeMemberSearch(
-    private val indexes: Indexes,
+    private val resolve: (String) -> List<PlatformTypeDefinition>,
 ) {
     fun search(
         query: String,
         apiType: ApiType? = null,
     ): List<SearchResult> {
         val words = query.split("\\s+".toRegex()).filter { it.isNotBlank() }
-        val results = mutableListOf<SearchResult>()
-
-        // Пробуем разные комбинации слов как "тип.элемент"
-        for (i in words.indices) {
-            val typeName = words[i]
-            val memberQuery = words.drop(i + 1).joinToString(" ")
-
-            if (memberQuery.isNotEmpty()) {
-                indexes.types
-                    .get(typeName)
-                    .forEach { type ->
-                        val members = searchMembersInType(type, memberQuery, apiType)
-                        members.forEach { member ->
-                            results.add(typeMember(member))
-                        }
+        for (end in words.lastIndex downTo 1) {
+            val owners = resolve(words.take(end).joinToString(" "))
+            if (owners.isEmpty()) continue
+            val memberName = words.drop(end).joinToString(" ")
+            return owners.flatMap { owner ->
+                searchMembersInType(owner, memberName, apiType).map { member ->
+                    if (member.name.equals(memberName, ignoreCase = true)) {
+                        SearchResult(member, -1, 0, "exact-type-member")
+                    } else {
+                        typeMember(member)
                     }
+                }
             }
         }
-
-        return results
+        return emptyList()
     }
 
     /**

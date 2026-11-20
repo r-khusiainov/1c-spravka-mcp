@@ -114,9 +114,10 @@ class PlatformContextMcpController(
     ): String {
         logger.debug { "getMember called with typeName='$typeName', memberName='$memberName'" }
         try {
-            val definition = searchService.findMemberByTypeAndName(typeName, memberName)
-            logger.debug { "getMember result: $definition" }
-            return formatter.formatMember(definition) + StartupReference.forMember(typeName, definition.name)
+            val member = searchService.findMemberByTypeAndName(typeName, memberName)
+            logger.debug { "getMember result: $member" }
+            val formatted = formatter.formatMember(member.definition, member.ownerName)
+            return formatted + StartupReference.forMember(member.ownerName, member.definition.name)
         } catch (e: Exception) {
             logger.error(e) { "Ошибка при получении информации об элементе типа" }
             return formatter.formatError(e)

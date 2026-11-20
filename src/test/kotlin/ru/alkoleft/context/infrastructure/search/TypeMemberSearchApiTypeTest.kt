@@ -13,8 +13,6 @@ import ru.alkoleft.context.business.entities.MethodDefinition
 import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.PropertyDefinition
 import ru.alkoleft.context.business.valueobjects.ApiType
-import ru.alkoleft.context.infrastructure.search.indexes.Indexes
-import ru.alkoleft.context.infrastructure.search.indexes.StartWithIndex
 
 /**
  * Поиск «Тип Член» учитывает фильтр по виду элемента (параметр type инструмента search).
@@ -30,15 +28,7 @@ class TypeMemberSearchApiTypeTest {
             events = listOf(MethodDefinition("ПриОткрытии", "", "", emptyList(), isEvent = true)),
         )
 
-    private val search =
-        TypeMemberSearch(
-            Indexes(properties = StartWithIndex(), methods = StartWithIndex(), types = StartWithIndex())
-                .also {
-                    it.types.load(listOf(form), PlatformTypeDefinition::name)
-                    it.methods.load(emptyList(), MethodDefinition::name)
-                    it.properties.load(emptyList(), PropertyDefinition::name)
-                },
-        )
+    private val search = TypeMemberSearch(TypeNames(listOf(form))::candidates)
 
     private fun names(apiType: ApiType?) = search.search("ФормаКлиентскогоПриложения о", apiType).map { it.item.name }.toSet()
 
