@@ -7,11 +7,15 @@
 
 package ru.alkoleft.context.business.services
 
+import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import ru.alkoleft.context.business.entities.MethodDefinition
+import ru.alkoleft.context.business.entities.PlatformTypeDefinition
+import ru.alkoleft.context.business.persistent.PlatformContextRepository
 import ru.alkoleft.context.business.valueobjects.ApiType
 import ru.alkoleft.context.exceptions.InvalidSearchQueryException
 
@@ -33,6 +37,22 @@ class SearchTypeParameterTest {
         assertEquals(ApiType.METHOD, service.getApiType("method"))
         assertEquals(ApiType.PROPERTY, service.getApiType("property"))
         assertEquals(ApiType.TYPE, service.getApiType("type"))
+    }
+
+    @Test
+    fun `unfiltered search finds exact global event`() {
+        val query = "передначаломработысистемы"
+        val event = MethodDefinition("ПередНачаломРаботыСистемы", "", "", emptyList(), isEvent = true)
+        val globalContext =
+            PlatformTypeDefinition("ГлобальныйКонтекст", "", emptyList(), emptyList(), emptyList(), events = listOf(event))
+        val repository = mockk<PlatformContextRepository>()
+        every { repository.search(query, 1, null) } returns emptyList()
+        every { repository.search(query, 1, ApiType.METHOD) } returns emptyList()
+        every { repository.findType("ГлобальныйКонтекст") } returns globalContext
+        val search = ContextSearchService(repository)
+
+        assertEquals(listOf(event), search.searchAll(query, limit = 1))
+        assertEquals(emptyList<MethodDefinition>(), search.searchAll(query, type = "method", limit = 1))
     }
 
     @Test

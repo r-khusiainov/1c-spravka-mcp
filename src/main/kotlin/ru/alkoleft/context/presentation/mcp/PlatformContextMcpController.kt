@@ -56,6 +56,9 @@ class PlatformContextMcpController(
     ): String {
         logger.debug { "search called with query='$query', type='$type', limit='$limit'" }
         try {
+            if (searchService.getApiType(type) == null && StartupReference.isPreprocessorQuery(query)) {
+                return formatter.formatQuery(query) + StartupReference.preprocessor
+            }
             val result = searchService.searchAll(query, type, limit)
             logger.debug { "search result size: ${result.size}" }
             return formatter.formatQuery(query) +
@@ -113,7 +116,7 @@ class PlatformContextMcpController(
         try {
             val definition = searchService.findMemberByTypeAndName(typeName, memberName)
             logger.debug { "getMember result: $definition" }
-            return formatter.formatMember(definition)
+            return formatter.formatMember(definition) + StartupReference.forMember(typeName, definition.name)
         } catch (e: Exception) {
             logger.error(e) { "Ошибка при получении информации об элементе типа" }
             return formatter.formatError(e)

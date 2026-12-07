@@ -34,7 +34,15 @@ class ContextSearchService(
             throw InvalidSearchQueryException("Запрос не может быть пустым")
         }
         val effectiveLimit = limit?.coerceIn(1, 50) ?: 10
-        val result = repository.search(query, effectiveLimit, getApiType(type))
+        val apiType = getApiType(type)
+        val result = repository.search(query, effectiveLimit, apiType)
+        if (apiType == null) {
+            val event = repository.findType("ГлобальныйКонтекст")?.events
+                ?.firstOrNull { it.name.equals(query.trim(), ignoreCase = true) }
+            if (event != null) {
+                return (listOf(event) + result.filterNot { it == event }).take(effectiveLimit)
+            }
+        }
         logger.debug { "searchAll result size: ${result.size}" }
         return result
     }
