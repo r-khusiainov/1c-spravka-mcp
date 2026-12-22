@@ -23,7 +23,8 @@ import java.net.http.HttpResponse
 class McpHttpContractTest {
     private val application =
         SpringApplicationBuilder(McpServerApplication::class.java)
-            .run("--server.port=0", "--spring.ai.mcp.server.protocol=STATELESS", "--spring.ai.mcp.server.streamable-http.mcp-endpoint=/mcp")
+            .profiles("http")
+            .run("--server.port=0", "--MCP_ALLOWED_ORIGINS=https://tools.example")
     private val url = URI("http://127.0.0.1:${application.environment.getProperty("local.server.port")}/mcp")
     private val http = HttpClient.newHttpClient()
     private val json = ObjectMapper()
@@ -84,6 +85,21 @@ class McpHttpContractTest {
         assertTrue("❌" in answer && "ТаблицаЗначений" in answer, answer)
     }
 
+    @Test
+    fun `foreign web page is rejected`() {
+        val expected =
+            mapOf(
+                "https://evil.example" to 403,
+                "http://localhost.evil.example" to 403,
+                "null" to 403,
+                "http://localhost:6274" to 200,
+                "https://tools.example" to 200,
+            )
+        for ((origin, status) in expected) {
+            assertEquals(status, send("tools/list", emptyMap<String, Any>(), origin).statusCode(), origin)
+        }
+    }
+
     private fun call(
         tool: String,
         arguments: Map<String, Any>,
@@ -102,6 +118,7 @@ class McpHttpContractTest {
     private fun send(
         method: String,
         parameters: Any,
+        origin: String? = null,
     ): HttpResponse<String> {
         val body = json.writeValueAsString(mapOf("jsonrpc" to "2.0", "id" to 1, "method" to method, "params" to parameters))
         val request =
@@ -110,6 +127,7 @@ class McpHttpContractTest {
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
+                .apply { origin?.let { header("Origin", it) } }
                 .build()
         return http.send(request, HttpResponse.BodyHandlers.ofString())
     }

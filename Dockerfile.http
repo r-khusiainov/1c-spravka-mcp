@@ -1,0 +1,16 @@
+# Работает и на Intel, и на Apple Silicon
+FROM eclipse-temurin:17-jre-jammy
+
+ARG APP_VERSION=1.0.0
+
+WORKDIR /app
+COPY 1c-spravka-mcp-${APP_VERSION}.jar /app/1c-spravka-mcp.jar
+
+# Create directory for 1C platform files
+RUN mkdir -p /app/1c-platform
+
+# Streamable HTTP: http://<адрес>:8080/mcp
+EXPOSE 8080
+
+# Внутри контейнера слушаем все адреса; наружу порт открывает docker run -p
+CMD ["java", "-Dfile.encoding=UTF-8", "-jar", "/app/1c-spravka-mcp.jar", "--mode", "http", "--host", "0.0.0.0", "--port", "8080", "--platform-path", "/app/1c-platform"]
