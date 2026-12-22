@@ -43,7 +43,7 @@ class SimpleSearchEngine(
     private val compoundTypeSearch = CompoundTypeSearch(startWithIndexes)
     private val typeMemberSearch = TypeMemberSearch { typeNames.candidates(it) }
     private val regularSearch = RegularSearch(startWithIndexes) { typeNames.candidates(it) }
-    private val wordOrderSearch = WordOrderSearch(context)
+    private var textIndex = TextIndex(emptyList(), emptyList(), emptyList())
 
     override fun initialize(context: PlatformContextStorage) {
         logger.info { "Инициализация поисковых индексов..." }
@@ -51,6 +51,7 @@ class SimpleSearchEngine(
         try {
             context.load()
             typeNames = TypeNames(context.types)
+            textIndex = TextIndex(context.types, context.methods, context.properties)
             hashIndexes.load(context)
             startWithIndexes.load(context)
 
@@ -86,9 +87,24 @@ class SimpleSearchEngine(
         candidates.singleOrNull()
     }
 
-    override fun findProperty(name: String) = initializeIfNeed { hashIndexes.properties.get(name).firstOrNull() }
+    override fun findProperty(name: String) = initializeIfNeed { hashIndexes.properties.get(name).firstOrNull() ?: global(name, ApiType.PROPERTY) }
 
-    override fun findMethod(name: String) = initializeIfNeed { hashIndexes.methods.get(name).firstOrNull() }
+    override fun findMethod(name: String) = initializeIfNeed { hashIndexes.methods.get(name).firstOrNull() ?: global(name, ApiType.METHOD) }
+
+    override fun findSimilar(
+        name: String,
+        type: ApiType?,
+    ) = initializeIfNeed { textIndex.similar(name, type) }
+
+    override fun isKnownName(name: String) = initializeIfNeed { textIndex.contains(name) || typeNames.candidates(name).isNotEmpty() }
+
+    override fun findMembers(name: String) = initializeIfNeed { textIndex.exact(name, null).filter { it.owner != null } }
+
+    /** Глобальный элемент по английскому имени. */
+    private inline fun <reified T : Definition> global(
+        name: String,
+        type: ApiType,
+    ): T? = textIndex.exact(name, type).firstOrNull { it.owner == null } as? T
 
     override fun findTypeMember(
         type: PlatformTypeDefinition,
@@ -98,11 +114,11 @@ class SimpleSearchEngine(
         // Поиск среди методов
         return initializeIfNeed {
             type.methods
-                .find { it.name.lowercase() == memberName }
+                .find { it.name.lowercase() == memberName || it.nameEn.lowercase() == memberName }
                 ?: type.properties
-                    .find { it.name.lowercase() == memberName }
+                    .find { it.name.lowercase() == memberName || it.nameEn.lowercase() == memberName }
                 ?: type.events
-                    .find { it.name.lowercase() == memberName }
+                    .find { it.name.lowercase() == memberName || it.nameEn.lowercase() == memberName }
         }
     }
 
@@ -113,16 +129,26 @@ class SimpleSearchEngine(
     ): List<Definition> {
         val effectiveLimit = limit ?: 10
         // Нормализация запроса
-        val normalizedQuery = query.trim().lowercase()
+        val normalizedQuery = normalize(query)
 
         // Поиск в соответствующих индексах
-        val searchResults = performIntelligentSearch(normalizedQuery, type)
+        val searchResults = performIntelligentSearch(normalizedQuery, query, type)
 
         return searchResults.take(minOf(effectiveLimit, 50))
     }
 
+    /** «Запрос.Выполнить» — то же, что «Запрос Выполнить»; имена типов с точкой не меняются. */
+    private fun normalize(query: String): String {
+        val trimmed = query.trim()
+        if ('.' !in trimmed || typeNames.candidates(trimmed).isNotEmpty()) return trimmed.lowercase()
+        val owner = trimmed.substringBeforeLast('.')
+        val spaced = if (typeNames.candidates(owner).isNotEmpty()) "$owner ${trimmed.substringAfterLast('.')}" else trimmed.replace('.', ' ')
+        return spaced.trim().lowercase()
+    }
+
     private fun performIntelligentSearch(
         query: String,
+        original: String,
         type: ApiType?,
     ): List<Definition> {
         val words = query.split("\\s+".toRegex()).filter { it.isNotBlank() }
@@ -145,9 +171,18 @@ class SimpleSearchEngine(
         // 3. Обычный поиск (regular search) - приоритет 3
         searchResults.addAll(regularSearch.search(query, type))
 
-        // 4. Поиск по порядку слов (word-order search) - приоритет 4
-        if (words.size >= 2) {
-            searchResults.addAll(wordOrderSearch.search(query, type))
+        // Точное имя (русское или английское) у глобальных элементов и у членов любых типов
+        searchResults.addAll(textIndex.exact(query, type).map { SearchResult(it, if (it.owner == null) 0 else 2, 0, "exact-name") })
+
+        // 4. Поиск по словам имени и описания; регистр исходного запроса нужен, чтобы разбить СоставноеИмя
+        // К точному или префиксному совпадению одного слова посторонние элементы не добавляются.
+        if (words.size > 1 || searchResults.isEmpty()) {
+            searchResults.addAll(textIndex.text(original, type).map { SearchResult(it, 4, 0, "text") })
+        }
+
+        // 5. Похожие имена — только когда остальное ничего не дало или совпали лишь слова описаний
+        if (words.size == 1 && searchResults.none { it.priority < 4 }) {
+            searchResults.addAll(textIndex.similar(query, type).map { SearchResult(it, 3, 0, "similar") })
         }
 
         // Удаление дубликатов и сортировка по приоритету.
@@ -156,10 +191,10 @@ class SimpleSearchEngine(
         return searchResults
             .sortedWith(
                 compareBy<SearchResult> { it.priority }
-                    .thenBy { if (it.item.apiStatus.isThickClientOnly) 1 else 0 }
+                    .thenBy { if (it.priority < 4 && it.item.apiStatus.isThickClientOnly) 1 else 0 }
                     .thenByDescending { it.wordsMatched },
             )
-            .distinctBy { it.item.name }
+            .distinctBy { Triple(it.item::class, it.item.owner, it.item.name) }
             .map { it.item }
     }
 

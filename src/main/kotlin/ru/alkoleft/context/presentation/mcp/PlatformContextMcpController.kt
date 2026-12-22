@@ -8,171 +8,153 @@
 package ru.alkoleft.context.presentation.mcp
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.ai.tool.annotation.Tool
-import org.springframework.ai.tool.annotation.ToolParam
+import org.springaicommunity.mcp.annotation.McpTool
+import org.springaicommunity.mcp.annotation.McpToolParam
 import org.springframework.stereotype.Service
+import ru.alkoleft.context.business.entities.Definition
 import ru.alkoleft.context.business.services.ContextSearchService
 import ru.alkoleft.context.business.services.ResponseFormatterService
+import ru.alkoleft.context.exceptions.DomainException
+import ru.alkoleft.context.exceptions.PlatformTypeNotFoundException
+import ru.alkoleft.context.exceptions.TypeMemberNotFoundException
 
 private val logger = KotlinLogging.logger {}
 
 /**
- * MCP Service для поиска API платформы 1С
- *
- * Presentation Layer компонент, предоставляющий MCP интерфейс для поиска API
+ * Инструменты MCP. Все только читают справку.
+ * McpTool отдаёт текст как есть; прежний Tool кодировал его строкой JSON.
  */
 @Service
 class PlatformContextMcpController(
     private val searchService: ContextSearchService,
     private val formatter: ResponseFormatterService,
 ) {
-    /**
-     * Поиск по API платформы 1С Предприятие
-     */
-    @Tool(
+    @McpTool(
         name = "search",
-        description = "Поиск по API платформы 1С Предприятие. Используйте конкретные термины 1С для получения точных результатов.",
+        description =
+            "Поиск в справке платформы 1С:Предприятие (синтакс-помощник), когда точное имя неизвестно. " +
+                "Принимает имя, «Тип Член», «Тип.Член», английское имя или описание словами. Ответ — строка на элемент с сигнатурой.",
+        annotations = McpTool.McpAnnotations(title = "Поиск в справке 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
     fun search(
-        @ToolParam(
-            description =
-                "Поисковый запрос. Используйте конкретные термины из 1С: " +
-                    "методы ('СтрНайти', 'ВыполнитьПроверкуПравДоступа'), " +
-                    "типы ('Справочник', 'Документ'), " +
-                    "свойства ('БезопасноеХранилище', 'ПланыСчетов', 'СредстваМультимедиа')",
-        )
+        @McpToolParam(description = "Что искать: «СтрЗаменить», «Запрос Выполнить», «заменить подстроку»")
         query: String,
-        @ToolParam(
-            description =
-                "Тип искомого элемента API: " +
-                    "'method' - глобальные методы, " +
-                    "'property' - глобальные свойства, " +
-                    "'type' - типы данных, " +
-                    "null - все типы",
-        )
+        @McpToolParam(required = false, description = "method, property или type; по умолчанию всё")
         type: String? = null,
-        @ToolParam(description = "Максимальное количество результатов (по умолчанию 10, максимум 50)")
+        @McpToolParam(required = false, description = "Сколько результатов, 1–50; по умолчанию 5")
         limit: Int? = null,
-    ): String {
-        logger.debug { "search called with query='$query', type='$type', limit='$limit'" }
-        try {
+    ): String =
+        call("search", "$query|$type|$limit") {
             if (searchService.getApiType(type) == null && StartupReference.isPreprocessorQuery(query)) {
-                return formatter.formatQuery(query) + StartupReference.preprocessor
+                return@call StartupReference.preprocessor.trim()
             }
-            val result = searchService.searchAll(query, type, limit)
-            logger.debug { "search result size: ${result.size}" }
-            return formatter.formatQuery(query) +
-                formatter.formatSearchResults(result)
-        } catch (e: Exception) {
-            logger.error(e) { "Ошибка при выполнении поиска" }
-            return formatter.formatError(e)
+            val effectiveLimit = limit?.coerceIn(1, 50) ?: DEFAULT_LIMIT
+            val result = searchService.searchAll(query, type, minOf(effectiveLimit + 1, 50))
+            val found = formatter.formatSearchResults(result.take(effectiveLimit), result.size > effectiveLimit)
+            if (result.isNotEmpty() && searchService.isUnknownName(query)) "Точного имени «${query.trim()}» в справке нет. Близкое:\n$found" else found
         }
-    }
 
-    /**
-     * Получение детальной информации об API элементе
-     */
-    @Tool(
+    @McpTool(
         name = "info",
-        description = "Получение детальной информации об элементе API платформы 1С. Требует точное имя элемента.",
+        description = "Карточка глобального метода, глобального свойства или типа (у типа — описание, конструкторы и список членов) по точному имени.",
+        annotations = McpTool.McpAnnotations(title = "Карточка справки 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
     fun getInfo(
-        @ToolParam(description = "Точное имя элемента API в 1С. Примеры: 'НайтиПоСсылке', 'СправочникСсылка', 'Ссылка', 'Код'")
+        @McpToolParam(description = "Точное имя: «СтрЗаменить», «ТаблицаЗначений», «ВидДвиженияНакопления»")
         name: String,
-        @ToolParam(
-            description =
-                "Уточнение типа элемента: " +
-                    "'method' - метод/функция, " +
-                    "'property' - свойство/реквизит, " +
-                    "'type' - тип данных",
-        )
-        type: String,
-    ): String {
-        logger.debug { "getInfo called with name='$name', type='$type'" }
-        try {
-            val definition = searchService.getInfo(name, type)
-            logger.debug { "getInfo result: $definition" }
-            return formatter.formatMember(definition)
-        } catch (e: Exception) {
-            logger.error(e) { "Ошибка при получении информации об элементе" }
-            return "❌ **Ошибка:** ${e.message}"
+        @McpToolParam(required = false, description = "method, property или type; без него вид определяется сам")
+        type: String? = null,
+    ): String =
+        call("info", "$name|$type") {
+            val kinds = if (searchService.getApiType(type) == null) listOf("method", "type", "property") else listOf(type!!)
+            val found = kinds.mapNotNull { searchService.getInfo(name, it) }
+            if (found.isEmpty()) {
+                formatter.formatMember(null, suggestions = searchService.suggest(name))
+            } else {
+                found.joinToString("\n\n") { formatter.formatMember(it) }
+            }
         }
-    }
 
-    /**
-     * Получение информации об элементе типа (методе или свойстве)
-     */
-    @Tool(
+    @McpTool(
         name = "getMember",
-        description = "Получение информации о методе, свойстве или событии конкретного типа 1С. Используйте точные имена типов и элементов. Глобальные методы, свойства и события (ПередНачаломРаботыСистемы, ПриНачалеРаботыСистемы и т.п.) — тип 'ГлобальныйКонтекст'.",
+        description =
+            "Полная карточка метода, свойства или события типа: сигнатура, параметры, результат, доступность, замена устаревшего. " +
+                "Подходят «ДокументОбъект» и «ДокументОбъект.ЗаказКлиента» (существование объекта конфигурации не проверяется). " +
+                "Глобальные события — тип «ГлобальныйКонтекст».",
+        annotations = McpTool.McpAnnotations(title = "Член типа 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
     fun getMember(
-        @ToolParam(description = "Имя типа 1С. Примеры: 'СправочникСсылка', 'ДокументОбъект', 'Строка', 'Число', 'Дата'")
+        @McpToolParam(description = "Тип: «ТаблицаЗначений», «СправочникСсылка», «ФормаКлиентскогоПриложения»")
         typeName: String,
-        @ToolParam(description = "Имя метода, свойства или события типа. Примеры: 'НайтиПоКоду', 'Записать', 'Код', 'Наименование', 'Длина', 'ПриОткрытии'")
+        @McpToolParam(description = "Член: «Сортировать», «ПриОткрытии»")
         memberName: String,
-    ): String {
-        logger.debug { "getMember called with typeName='$typeName', memberName='$memberName'" }
-        try {
+    ): String =
+        call("getMember", "$typeName|$memberName", { e ->
+            when (e) {
+                is PlatformTypeNotFoundException -> searchService.suggest(typeName)
+                is TypeMemberNotFoundException -> searchService.suggestMembers(searchService.getType(typeName), memberName)
+                else -> emptyList()
+            }
+        }) {
             val member = searchService.findMemberByTypeAndName(typeName, memberName)
-            logger.debug { "getMember result: $member" }
-            val formatted = formatter.formatMember(member.definition, member.ownerName)
-            return formatted + StartupReference.forMember(member.ownerName, member.definition.name)
-        } catch (e: Exception) {
-            logger.error(e) { "Ошибка при получении информации об элементе типа" }
-            return formatter.formatError(e)
+            formatter.formatMember(member.definition, member.ownerName) + StartupReference.forMember(member.ownerName, member.definition.name)
         }
-    }
 
-    /**
-     * Получение полного списка всех методов и свойств для указанного типа 1С
-     */
-    @Tool(
+    @McpTool(
         name = "getMembers",
-        description = "Получение полного списка всех методов, свойств и событий для указанного типа 1С. Полный справочник API типа.",
+        description =
+            "Список методов, свойств и событий типа с сигнатурами. У больших типов без filter — только имена. " +
+                "Полные карточки нескольких членов сразу: detail=full вместе с filter.",
+        annotations = McpTool.McpAnnotations(title = "Члены типа 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
     fun getMembers(
-        @ToolParam(
-            description =
-                "Имя типа 1С для получения полного списка методов и свойств. " +
-                    "Примеры: 'СправочникСсылка', 'ДокументОбъект', 'Строка', 'ТаблицаЗначений', 'Запрос'",
-        )
+        @McpToolParam(description = "Тип: «Запрос», «ТаблицаФормы», «ГлобальныйКонтекст»")
         typeName: String,
-    ): String {
-        logger.debug { "getMembers called with typeName='$typeName'" }
-        try {
-            val definition = searchService.findTypeMembers(typeName)
-            logger.debug { "getMembers result size: ${definition.size}" }
-            return formatter.formatTypeMembers(definition)
-        } catch (e: Exception) {
-            logger.error(e) { "Ошибка при получении информации об элементе типа" }
-            return formatter.formatError(e)
+        @McpToolParam(required = false, description = "Часть имени члена: «Строк», «При»")
+        filter: String? = null,
+        @McpToolParam(required = false, description = "brief (по умолчанию) или full")
+        detail: String? = null,
+    ): String =
+        call("getMembers", "$typeName|$filter|$detail", { e -> if (e is PlatformTypeNotFoundException) searchService.suggest(typeName) else emptyList() }) {
+            formatter.formatTypeMembers(searchService.getType(typeName), filter, detail.equals("full", ignoreCase = true))
         }
-    }
 
-    /**
-     * Получение списка конструкторов для указанного типа 1С
-     */
-    @Tool(
+    @McpTool(
         name = "getConstructors",
-        description = "Получение списка конструкторов для указанного типа 1С. Показывает способы создания объектов данного типа.",
+        description = "Варианты «Новый Тип(...)» с описанием параметров; действующие раньше устаревших.",
+        annotations = McpTool.McpAnnotations(title = "Конструкторы типа 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
     fun getConstructors(
-        @ToolParam(
-            description =
-                "Имя типа 1С для получения конструкторов. " +
-                    "Примеры: 'СправочникМенеджер', 'ДокументМенеджер', 'Запрос', 'ТаблицаЗначений'",
-        )
+        @McpToolParam(description = "Тип: «HTTPСоединение», «ТаблицаЗначений»")
         typeName: String,
-    ): String {
-        logger.debug { "getConstructors called with typeName='$typeName'" }
-        try {
-            val result = searchService.findConstructors(typeName)
-            logger.debug { "getConstructors result size: ${result.size}" }
-            return formatter.formatConstructors(result, typeName)
-        } catch (e: Exception) {
-            logger.error(e) { "Ошибка при получении информации об элементе типа" }
-            return formatter.formatError(e)
+    ): String =
+        call("getConstructors", typeName, { e -> if (e is PlatformTypeNotFoundException) searchService.suggest(typeName) else emptyList() }) {
+            val type = searchService.getType(typeName)
+            formatter.formatConstructors(type.constructors, type.name)
         }
+
+    /** Общая обработка ошибок и строка журнала: инструмент, аргументы, время, размер ответа. */
+    private fun call(
+        tool: String,
+        arguments: String,
+        suggest: (Exception) -> List<Definition> = { emptyList() },
+        block: () -> String,
+    ): String {
+        val started = System.nanoTime()
+        val response =
+            try {
+                block()
+            } catch (e: DomainException) {
+                formatter.formatError(e, suggest(e))
+            } catch (e: Exception) {
+                logger.error(e) { "Ошибка инструмента $tool($arguments)" }
+                formatter.formatError(e)
+            }
+        logger.info { "$tool($arguments) ${(System.nanoTime() - started) / 1_000_000} мс, ${response.length} зн.${if (response.startsWith("❌")) ", не найдено" else ""}" }
+        return response
+    }
+
+    private companion object {
+        const val DEFAULT_LIMIT = 5
     }
 }

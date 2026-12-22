@@ -11,6 +11,7 @@ import ru.alkoleft.context.business.entities.Definition
 import ru.alkoleft.context.business.entities.MethodDefinition
 import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.PropertyDefinition
+import ru.alkoleft.context.business.valueobjects.ApiType
 import ru.alkoleft.context.business.valueobjects.SearchQuery
 import ru.alkoleft.context.infrastructure.persistent.storage.PlatformContextStorage
 
@@ -29,4 +30,16 @@ interface SearchEngine {
         type: PlatformTypeDefinition,
         memberName: String,
     ): Definition?
+
+    /** Элементы с похожим именем (для подсказки при опечатке). */
+    fun findSimilar(
+        name: String,
+        type: ApiType? = null,
+    ): List<Definition>
+
+    /** Есть ли элемент ровно с таким именем. */
+    fun isKnownName(name: String): Boolean
+
+    /** Члены любых типов с точным именем [name]. */
+    fun findMembers(name: String): List<Definition>
 }

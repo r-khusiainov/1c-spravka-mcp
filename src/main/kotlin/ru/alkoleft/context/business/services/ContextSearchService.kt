@@ -10,6 +10,7 @@ package ru.alkoleft.context.business.services
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import ru.alkoleft.context.business.entities.Definition
+import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.Signature
 import ru.alkoleft.context.business.persistent.PlatformContextRepository
 import ru.alkoleft.context.business.valueobjects.ApiType
@@ -65,8 +66,31 @@ class ContextSearchService(
                 ApiType.METHOD -> repository.findMethod(name)
                 else -> throw InvalidSearchQueryException("Получение информации для типа '$type' не поддерживается")
             }
-        logger.debug { "getInfo result: $result" }
         return result
+    }
+
+    /** Запрос похож на одно имя, но такого имени в справке нет. */
+    fun isUnknownName(query: String) = query.isNotBlank() && query.trim().none { it.isWhitespace() || it == '.' } && !repository.isKnownName(query)
+
+    /** Подсказка после неудачного точного запроса: члены типов с этим именем, затем похожие имена. */
+    fun suggest(name: String): List<Definition> =
+        (repository.findMembers(name).take(5) + repository.findSimilar(name)).take(5)
+
+    fun getType(typeName: String): PlatformTypeDefinition {
+        if (typeName.isBlank()) throw InvalidSearchQueryException("Имя типа не может быть пустым")
+        return repository.findType(typeName) ?: throw PlatformTypeNotFoundException(typeName)
+    }
+
+    /** Похожие члены типа: содержат запрос, входят в него или отличаются окончанием. */
+    fun suggestMembers(
+        type: PlatformTypeDefinition,
+        memberName: String,
+    ): List<Definition> {
+        val query = memberName.lowercase()
+        val stem = query.take(maxOf(4, query.length * 2 / 3))
+        return (type.methods + type.properties + type.events)
+            .filter { it.name.lowercase().let { name -> query in name || name in query || name.startsWith(stem) } }
+            .take(5)
     }
 
     data class FoundMember(val ownerName: String, val definition: Definition)
@@ -90,7 +114,6 @@ class ContextSearchService(
         val result =
             repository.findTypeMember(type, memberName)
                 ?: throw TypeMemberNotFoundException(memberName, typeName)
-        logger.debug { "findMemberByTypeAndName result: $result" }
         return FoundMember(type.name, result)
     }
 

@@ -8,18 +8,37 @@
 package ru.alkoleft.context.business.services
 
 import ru.alkoleft.context.business.entities.Definition
+import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.Signature
 
 interface ResponseFormatterService {
-    fun formatError(e: Throwable): String
+    fun formatError(
+        e: Throwable,
+        suggestions: List<Definition> = emptyList(),
+    ): String
 
-    fun formatQuery(query: String): String
+    /** Краткий список: одна строка на элемент. */
+    fun formatSearchResults(
+        result: List<Definition>,
+        limitReached: Boolean = false,
+    ): String
 
-    fun formatSearchResults(result: List<Definition>): String
+    /** Полная карточка метода, свойства или события; у типа — описание и список членов. */
+    fun formatMember(
+        definition: Definition?,
+        ownerName: String? = null,
+        suggestions: List<Definition> = emptyList(),
+    ): String
 
-    fun formatMember(definition: Definition?, ownerName: String? = null): String
-
-    fun formatTypeMembers(definitions: List<Definition>): String
+    /**
+     * Члены типа. [filter] — часть имени; [full] — полные карточки вместо списка.
+     * Размер ответа ограничен: при нехватке места опускаются описания, затем сигнатуры, о чём сказано в ответе.
+     */
+    fun formatTypeMembers(
+        type: PlatformTypeDefinition,
+        filter: String? = null,
+        full: Boolean = false,
+    ): String
 
     fun formatConstructors(
         result: List<Signature>,

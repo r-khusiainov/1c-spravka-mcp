@@ -81,7 +81,7 @@ class PlatformContextStorage(
                     constructors = emptyList(),
                     events = globalEvents,
                 )
-            types = disambiguateTypeNames(objectTypes + enumTypes + globalContext)
+            types = disambiguateTypeNames(objectTypes + enumTypes).map { it.withOwners() } + globalContext
             val renamedCount = types.count { it.description.contains(RENAMED_TYPE_NOTE) }
             logger.info { "Одноимённых типов переименовано: $renamedCount" }
         }

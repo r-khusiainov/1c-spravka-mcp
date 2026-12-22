@@ -30,6 +30,7 @@ fun MethodInfo.toEntity() =
         note = note?.trim().orEmpty(),
         signature = signatures.map(MethodSignatureInfo::toEntity),
         status = status,
+        nameEn = nameEn,
     )
 
 fun MethodSignatureInfo.toEntity() =
@@ -64,6 +65,7 @@ fun PropertyInfo.toEntity() =
         isReadOnly = readonly,
         status = status,
         note = note?.trim().orEmpty(),
+        nameEn = nameEn,
     )
 
 fun ObjectInfo.toEntity() =
@@ -77,6 +79,15 @@ fun ObjectInfo.toEntity() =
         events = events?.map { it.toEventEntity(nameRu) } ?: emptyList(),
         tocName = tocName,
         note = note?.trim().orEmpty(),
+        nameEn = nameEn,
+    )
+
+/** Проставляет членам типа владельца: имя типа окончательное, после разбора одноимённых типов. */
+fun PlatformTypeDefinition.withOwners() =
+    copy(
+        methods = methods.map { it.copy(ownerType = name) },
+        properties = properties.map { it.copy(ownerType = name) },
+        events = events.map { it.copy(ownerType = name) },
     )
 
 fun MethodInfo.toEventEntity(owner: String) = toEntity().copy(isEvent = true, ownerType = owner)
@@ -91,6 +102,7 @@ fun EnumInfo.toEntity() =
         status = status,
         isEnum = true,
         tocName = tocName,
+        nameEn = nameEn,
     )
 
 fun EnumValueInfo.toEntity(enumName: String) =
@@ -100,6 +112,7 @@ fun EnumValueInfo.toEntity(enumName: String) =
         propertyType = enumName,
         isReadOnly = true,
         status = status,
+        nameEn = nameEn,
     )
 
 /**

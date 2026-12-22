@@ -21,8 +21,10 @@ data class MethodDefinition(
     val returnDescription: String = "",
     /** Событие (обработчик), а не вызываемый метод. */
     val isEvent: Boolean = false,
-    /** Тип-владелец события, например ФормаКлиентскогоПриложения. */
+    /** Тип-владелец метода или события; пусто у глобальных методов. */
     val ownerType: String? = null,
     /** Раздел «Примечание:» страницы справки. */
     val note: String = "",
+    /** Английское имя из справки (для поиска). */
+    val nameEn: String = "",
 ) : Definition

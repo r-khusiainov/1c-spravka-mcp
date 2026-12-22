@@ -7,17 +7,14 @@
 
 package ru.alkoleft.context.presentation.mcp
 
-import org.springframework.ai.tool.ToolCallbackProvider
-import org.springframework.ai.tool.method.MethodToolCallbackProvider
+import org.springframework.boot.ApplicationRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import ru.alkoleft.context.business.persistent.PlatformContextRepository
 
 @Configuration
 class McpConfiguration {
+    /** Справка загружается при запуске, а не при первом запросе. */
     @Bean
-    fun platformTools(platformMcp: PlatformContextMcpController): ToolCallbackProvider =
-        MethodToolCallbackProvider
-            .builder()
-            .toolObjects(platformMcp)
-            .build()
+    fun warmUp(repository: PlatformContextRepository) = ApplicationRunner { runCatching { repository.findType("ГлобальныйКонтекст") } }
 }

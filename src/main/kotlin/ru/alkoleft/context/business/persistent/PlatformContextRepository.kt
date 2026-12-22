@@ -33,4 +33,13 @@ interface PlatformContextRepository {
         type: PlatformTypeDefinition,
         memberName: String,
     ): Definition?
+
+    fun findSimilar(
+        name: String,
+        type: ApiType? = null,
+    ): List<Definition>
+
+    fun isKnownName(name: String): Boolean
+
+    fun findMembers(name: String): List<Definition>
 }

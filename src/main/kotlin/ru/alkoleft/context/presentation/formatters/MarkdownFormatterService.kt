@@ -7,7 +7,6 @@
 
 package ru.alkoleft.context.presentation.formatters
 
-import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import ru.alkoleft.context.business.entities.ApiStatus
 import ru.alkoleft.context.business.entities.Definition
@@ -20,367 +19,313 @@ import ru.alkoleft.context.business.services.ResponseFormatterService
 import ru.alkoleft.context.exceptions.DomainException
 
 /**
- * Сервис форматирования в Markdown
- *
- * Форматирует результаты поиска и детальную информацию в читаемый Markdown
+ * Ответы для языковой модели: каждый знак ответа занимает её контекст, поэтому список — строка на элемент,
+ * карточка — без повторов и пустой разметки, а размер списков ограничен.
+ * Тексты справки в карточке не сокращаются.
  */
 @Service
 class MarkdownFormatterService : ResponseFormatterService {
-    private val logger = KotlinLogging.logger {}
+    override fun formatError(
+        e: Throwable,
+        suggestions: List<Definition>,
+    ) = (if (e is DomainException) "❌ ${e.message}" else "❌ **Ошибка:** ${e.message}") + formatSuggestions(suggestions)
 
-    /**
-     * Форматирует сообщение об ошибке для вывода в Markdown.
-     *
-     * @param e Исключение, которое требуется отформатировать.
-     * @return Строка с сообщением об ошибке в формате Markdown.
-     */
-    override fun formatError(e: Throwable) = if (e is DomainException) "❌ ${e.message}" else "❌ **Ошибка:** ${e.message}"
-
-    /**
-     * Форматирует поисковый запрос для вывода в Markdown.
-     *
-     * @param query Строка поискового запроса.
-     * @return Строка с заголовком для результатов поиска.
-     */
-    override fun formatQuery(query: String) = "# Результаты поиска: '$query'\n\n"
-
-    /**
-     * Форматирует результаты поиска в кратком виде (summary).
-     * Выводит только основные сведения о найденных методах, свойствах и типах.
-     * Используется для отображения списка результатов поиска.
-     *
-     * @param result Список найденных определений.
-     * @return Строка с кратким описанием результатов поиска.
-     */
-    override fun formatSearchResults(result: List<Definition>): String {
-        logger.debug { "formatSearchResults called with result.size=${result.size}" }
-
-        if (result.isEmpty()) {
-            return "❌ **Не найдено:** Ничего не найдено для запроса\n"
-        }
-
-        // Если найден только один результат, выводим его полное описание
-        if (result.size == 1) {
-            return formatMember(result.first())
-        }
-
-        // Если результатов несколько, выводим краткий список
+    override fun formatSearchResults(
+        result: List<Definition>,
+        limitReached: Boolean,
+    ): String {
+        if (result.isEmpty()) return "$NOT_FOUND. Попробуйте другие слова или имя типа; отсутствие в поиске не значит, что элемента нет в справке."
+        // Единственный метод или свойство — сразу карточка; у типа и перечисления она может быть огромной
+        result.singleOrNull()?.takeIf { it !is PlatformTypeDefinition }?.let { return formatMember(it, it.ownerName()) }
         return buildString {
-            appendLine("## Найдено ${result.size} элементов")
-            appendLine()
-
-            result.forEach { definition ->
-                val typeLabel =
-                    when (definition) {
-                        is MethodDefinition -> if (definition.isEvent) "Event (${definition.ownerType})" else "Method"
-                        is PropertyDefinition -> "Property"
-                        is PlatformTypeDefinition -> if (definition.isEnum) "Enum" else "Type"
-                    }
-
-                val description = definition.description.takeIf { it.isNotBlank() } ?: "Нет описания"
-
-                appendLine("### ${definition.name}")
-                appendLine("**Тип элемента:** $typeLabel")
-                definition.deprecatedStatus()?.let { append(formatDeprecation(it, compact = true)) }
-                if (definition.apiStatus.isThickClientOnly) {
-                    appendLine("**⚠️ Только толстый клиент** (обычные формы / обычное приложение)")
-                }
-                appendLine("**Описание:** $description")
-                appendLine()
-            }
+            result.forEach { appendLine(formatLine(it)) }
+            append("Подробно: getMember(тип, член), info(имя).")
+            if (limitReached) append(" Показаны первые ${result.size}, больше — через limit.")
         }
     }
 
-    /**
-     * Форматирует подробную информацию об одном найденном элементе.
-     *
-     * @param definition Определение элемента (тип, метод или свойство).
-     * @return Строка с подробным описанием элемента в формате Markdown.
-     */
-    override fun formatMember(definition: Definition?, ownerName: String?): String {
-        logger.debug { "formatInfo called with definition=$definition" }
-        return when (definition) {
-            is PlatformTypeDefinition -> formatPlatformType(definition)
+    override fun formatMember(
+        definition: Definition?,
+        ownerName: String?,
+        suggestions: List<Definition>,
+    ): String =
+        when (definition) {
+            is PlatformTypeDefinition -> formatType(definition)
             is PropertyDefinition -> formatProperty(definition, ownerName)
             is MethodDefinition -> formatMethod(definition, ownerName)
-            null -> "❌ **Не найдено:** Ничего не найдено для запроса\n"
+            null -> NOT_FOUND + formatSuggestions(suggestions)
         }
+
+    override fun formatTypeMembers(
+        type: PlatformTypeDefinition,
+        filter: String?,
+        full: Boolean,
+    ): String {
+        val all = type.methods + type.properties + type.events
+        if (all.isEmpty()) return "Тип «${type.name}» есть в справке, но членов у него не описано."
+        val query = filter?.trim()?.lowercase().orEmpty()
+        val members = if (query.isEmpty()) all else all.filter { query in it.name.lowercase() || query in it.englishName().lowercase() }
+        if (members.isEmpty()) return "❌ У типа «${type.name}» нет членов с «$filter» в имени (всего членов: ${all.size})."
+        return if (full) formatFull(type, members) else "${type.name}: " + formatList(type, members)
     }
 
-    /**
-     * Форматирует полное описание найденных элементов.
-     * Включает подробную информацию о каждом методе, свойстве и типе.
-     * Используется для отображения детальной информации по каждому найденному элементу.
-     *
-     * @param definitions Список найденных определений.
-     * @return Строка с полным описанием всех найденных элементов.
-     */
-    override fun formatTypeMembers(definitions: List<Definition>): String {
-        logger.debug { "formatDefinitions called with definitions.size=${definitions.size}" }
-        if (definitions.isEmpty()) {
-            return ("❌ **Не найдено:** Ничего не найдено для запроса\n")
-        }
-        val methods = definitions.filterIsInstance<MethodDefinition>().filterNot { it.isEvent }
-        val events = definitions.filterIsInstance<MethodDefinition>().filter { it.isEvent }
-        val properties = definitions.filterIsInstance<PropertyDefinition>()
-        val types = definitions.filterIsInstance<PlatformTypeDefinition>()
-        return buildString {
-            // Методы
-            if (methods.isNotEmpty()) {
-                appendLine("## Методы\n")
-                methods.forEach { method ->
-                    appendLine(formatMethod(method))
-                }
-            }
-
-            // Свойства
-            if (properties.isNotEmpty()) {
-                appendLine("## Свойства\n")
-                properties.forEach { property ->
-                    appendLine(formatProperty(property))
-                }
-            }
-
-            // События
-            if (events.isNotEmpty()) {
-                appendLine("## События\n")
-                events.forEach { event ->
-                    appendLine(formatMethod(event))
-                }
-            }
-        }
-    }
-
-    /**
-     * Форматирует список конструкторов для типа.
-     *
-     * @param result Список сигнатур конструкторов.
-     * @return Строка с описанием конструкторов в формате Markdown.
-     */
     override fun formatConstructors(
         result: List<Signature>,
         typeName: String,
     ): String {
-        logger.debug { "formatConstructors called with result.size=${result.size}" }
-        return buildString {
-            appendLine("Конструкторы объекта $typeName")
-            result.forEach {
-                appendLine("## Конструктор: ${it.name} (${it.description})")
-                append(formatDeprecation(it.status))
-                appendLine(formatSignature(it, "Новый $typeName"))
-                append(formatNote(it.note))
-            }
+        if (result.isEmpty()) return "У типа «$typeName» конструкторов в справке нет."
+        // Действующие конструкторы раньше устаревших
+        return result.sortedBy { if (it.status.isDeprecated) 1 else 0 }.joinToString("\n\n") { signature ->
+            buildString {
+                appendLine("Новый $typeName(${signature.names()})")
+                append(signature.name.trim())
+                signature.description.trim().takeIf { it.isNotEmpty() }?.let { append(". $it") }
+                appendLine()
+                append(formatDeprecation(signature.status))
+                append(formatParameters(signature))
+                append(formatNote(signature.note))
+            }.trimEnd()
         }
     }
 
-    /**
-     * Форматирует тип платформы в Markdown
-     */
-    private fun formatPlatformType(type: PlatformTypeDefinition): String =
+    private fun formatType(type: PlatformTypeDefinition): String =
         buildString {
-            appendLine("# ${type.name}\n")
+            appendLine("${if (type.isEnum) "Перечисление" else "Тип"} ${type.name}")
             append(formatDeprecation(type.status))
-
-            if (type.description.isNotBlank()) {
-                appendLine("${type.description}\n")
-            }
+            if (type.isThickOnly()) appendLine(THICK_ONLY)
+            if (type.description.isNotBlank()) appendLine(type.description.trim())
             append(formatNote(type.note))
-
-            // Методы
-            if (type.hasMethods()) {
-                appendLine("## Методы\n")
-                type.methods.forEach {
-                    appendLine(formatMethodSummary(it))
-                }
-            }
-
-            // Свойства
-            if (type.hasProperties()) {
-                appendLine(if (type.isEnum) "## Значения\n" else "## Свойства\n")
-                type.properties.forEach {
-                    appendLine(formatPropertySummary(it))
-                }
-            }
-            // События
-            if (type.events.isNotEmpty()) {
-                appendLine("## События\n")
-                type.events.forEach {
-                    appendLine(formatMethodSummary(it))
-                }
-            }
-
-            // Конструкторы
-            if (!type.constructors.isEmpty()) {
-                appendLine("## Конструкторы")
-                type.constructors.forEach {
-                    appendLine(formatConstructorSummary(it))
-                }
-            }
-
             append(formatStatusDetails(type.status))
+            if (type.constructors.isNotEmpty()) {
+                val current = type.constructors.filterNot { it.status.isDeprecated }.ifEmpty { type.constructors }
+                appendLine("Конструкторы: " + current.joinToString("; ") { "Новый ${type.name}(${it.format(MAX_UNION)})" })
+            }
+            val members = type.methods + type.properties + type.events
+            if (members.isNotEmpty()) append(formatList(type, members))
+        }.trimEnd()
+
+    /** Список членов: сигнатуры с описаниями → только сигнатуры → только имена, пока не уложится в предел. */
+    private fun formatList(
+        type: PlatformTypeDefinition,
+        members: List<Definition>,
+    ): String {
+        val usual = members.mapNotNull { it.apiStatus.availability?.contexts() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val head = usual?.let { "Доступность членов, если не указано иное: $it\n" }.orEmpty()
+        val detailed = head + sections(members) { memberLine(it, type, usual, withDescription = true) }
+        if (detailed.length <= LIST_LIMIT) return detailed
+        val hint = "Описания опущены; подробно: getMember или getMembers с filter.\n"
+        val signatures = head + hint + sections(members) { memberLine(it, type, usual, withDescription = false) }
+        if (signatures.length <= LIST_LIMIT) return signatures
+        val names = "Показаны только имена (${members.size}); сигнатуры: getMembers с filter или getMember.\n"
+        return names + sections(members, ", ") { (if (it.apiStatus.isDeprecated) "⚠️" else "") + it.name }
+    }
+
+    private fun sections(
+        members: List<Definition>,
+        separator: String = "\n",
+        line: (Definition) -> String,
+    ): String =
+        members
+            .groupBy {
+                when {
+                    it is MethodDefinition && it.isEvent -> "События"
+                    it is MethodDefinition -> "Методы"
+                    it is PropertyDefinition && it.isEnumValue() -> "Значения"
+                    else -> "Свойства"
+                }
+            }.entries
+            .joinToString("\n") { (title, list) -> "$title:\n" + list.joinToString(separator) { line(it) } }
+
+    private fun memberLine(
+        member: Definition,
+        type: PlatformTypeDefinition,
+        usual: String?,
+        withDescription: Boolean,
+    ): String =
+        buildString {
+            append(member.name).append(shape(member))
+            append(shortDeprecation(member.apiStatus))
+            val since = member.apiStatus.since?.version()
+            if (since != null && since != type.status.since?.version() && since != "8.0") append(" [с $since]")
+            val availability = member.apiStatus.availability?.contexts()
+            if (availability != null && availability != usual) append(" [$availability]")
+            if (withDescription) brief(member.description, 110).takeIf { it.isNotEmpty() }?.let { append(" — ").append(it) }
         }
 
-    /**
-     * Форматирует метод в Markdown (публичный метод)
-     */
-    private fun formatMethod(method: MethodDefinition, ownerName: String? = null): String =
+    private fun formatFull(
+        type: PlatformTypeDefinition,
+        members: List<Definition>,
+    ): String {
+        val cards = StringBuilder()
+        members.forEachIndexed { i, member ->
+            val card = formatMember(member, type.name)
+            if (i > 0 && cards.length + card.length > FULL_LIMIT) {
+                cards.append("Показано $i из ${members.size}. Остальные: " + members.drop(i).joinToString(", ") { it.name } + ". Сузьте filter.")
+                return cards.toString()
+            }
+            cards.append(card).append("\n\n")
+        }
+        return cards.trimEnd().toString()
+    }
+
+    /** Строка поиска: вид, полное имя с владельцем, сигнатура, пометки, первая фраза описания. */
+    private fun formatLine(definition: Definition): String =
         buildString {
-            if (method.isEvent) {
-                appendLine("### Событие ${(method.ownerType ?: ownerName)?.let { "$it." } ?: ""}${method.name}\n")
-            } else {
-                appendLine("### ${ownerName?.let { "$it." }.orEmpty()}${method.name}\n")
+            append(
+                when (definition) {
+                    is MethodDefinition -> if (definition.isEvent) "событие " else "метод "
+                    is PropertyDefinition -> "свойство "
+                    is PlatformTypeDefinition -> if (definition.isEnum) "перечисление " else "тип "
+                },
+            )
+            definition.ownerName()?.let { append(it).append('.') }
+            append(definition.name).append(shape(definition))
+            append(shortDeprecation(definition.apiStatus))
+            if (definition.isThickOnly()) append(" ⚠️ Только толстый клиент")
+            brief(definition.description, 140).takeIf { it.isNotEmpty() }?.let { append(" — ").append(it) }
+        }
+
+    /** Параметры и результат метода или тип свойства. */
+    private fun shape(definition: Definition): String =
+        when (definition) {
+            is MethodDefinition -> {
+                val variants = definition.signature.map { "(${it.format(MAX_UNION)})" }.ifEmpty { listOf("()") }
+                variants.joinToString(" / ") + definition.returnType.takeIf { it.isNotBlank() }?.let { " → ${it.types(MAX_UNION)}" }.orEmpty()
             }
+            is PropertyDefinition -> if (definition.isEnumValue()) "" else ": ${definition.propertyType.types(MAX_UNION)}" + if (definition.isReadOnly) " (чтение)" else ""
+            is PlatformTypeDefinition -> ""
+        }
+
+    private fun formatMethod(
+        method: MethodDefinition,
+        ownerName: String?,
+    ): String =
+        buildString {
+            val owner = (if (method.isEvent) method.ownerType ?: ownerName else ownerName)?.let { "$it." }.orEmpty()
+            val prefix = (if (method.isEvent) "Событие " else "") + owner + method.name
+            val result = method.returnType.takeIf { it.isNotBlank() }?.let { " → ${it.types()}" }.orEmpty()
+            val single = method.signature.size <= 1
+            appendLine(if (single) "$prefix(${method.signature.firstOrNull()?.names().orEmpty()})$result" else "$prefix$result")
             append(formatDeprecation(method.status))
-
-            if (method.description.isNotBlank()) {
-                appendLine("${method.description}\n")
-            }
-
-            appendLine(formatSignatures(method.signature, method.name, showRequired = !method.isEvent))
-
-            if (method.returnType.isNotBlank()) {
-                appendLine("**Возвращаемый тип:** `${method.returnType}`")
-                if (method.returnDescription.isNotBlank()) {
-                    appendLine(method.returnDescription)
+            if (method.description.isNotBlank()) appendLine(method.description.trim())
+            method.signature.forEach { signature ->
+                if (!single) {
+                    append("\nВариант «${signature.name}»: ${method.name}(${signature.names()})")
+                    appendLine(signature.description.trim().takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty())
+                } else {
+                    val variant = listOf(signature.name.trim().takeUnless { it == "Основная" }.orEmpty(), signature.description.trim())
+                    variant.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { appendLine("Вариант: " + it.joinToString(" — ")) }
                 }
-                appendLine()
+                append(formatParameters(signature))
             }
-
+            method.returnDescription.trim().takeIf { it.isNotEmpty() }?.let { appendLine("Возвращает: $it") }
             append(formatNote(method.note))
             append(formatStatusDetails(method.status))
-        }
+        }.trimEnd()
 
-    /**
-     * Форматирует свойство в Markdown (публичный метод)
-     */
-    private fun formatProperty(property: PropertyDefinition, ownerName: String? = null): String =
+    private fun formatProperty(
+        property: PropertyDefinition,
+        ownerName: String?,
+    ): String =
         buildString {
-            appendLine("### ${ownerName?.let { "$it." }.orEmpty()}${property.name}\n")
+            append(ownerName?.let { "$it." }.orEmpty()).append(property.name).append(": ").append(property.propertyType.types())
+            appendLine(if (property.isReadOnly) " (только чтение)" else " (чтение и запись)")
             append(formatDeprecation(property.status))
-
-            if (property.description.isNotBlank()) {
-                appendLine("${property.description}\n")
-            }
-
-            appendLine("**Тип:** `${property.propertyType}`")
-            appendLine("**Только для чтения:** ${if (property.isReadOnly) "Да" else "Нет"}\n")
-
+            if (property.description.isNotBlank()) appendLine(property.description.trim())
             append(formatNote(property.note))
             append(formatStatusDetails(property.status))
-        }
+        }.trimEnd()
 
-    private fun formatSignatures(
-        signatures: List<Signature>,
-        name: String,
-        showRequired: Boolean = true,
-    ) = buildString {
-        signatures.forEach { signature ->
-            appendLine("## Сигнатура: ${signature.name} (${signature.description})")
-            appendLine(formatSignature(signature, name, showRequired))
-        }
-    }
-
-    private fun formatSignature(
-        signature: Signature,
-        name: String,
-        showRequired: Boolean = true,
-    ) = buildString {
-        appendLine("```bsl")
-        appendLine("$name(${signature.format()})")
-        appendLine("```\n")
-
-        // Параметры
-        if (signature.parameters.isNotEmpty()) {
-            appendLine("### Параметры")
-            signature.parameters.forEach { param ->
-                // У параметров событий в справке нет признака обязательности
-                val requiredMark = if (showRequired && param.required) "(обязательный)" else ""
-                val description = param.description
-                appendLine("- **${param.name}** *(${param.type})* $requiredMark - $description")
-            }
-            appendLine()
-        }
-    }
-
-    /**
-     * Форматирует краткую информацию о методе
-     */
-    private fun formatMethodSummary(method: MethodDefinition): String {
-        val returnType = if (method.returnType.isNotBlank()) ": ${method.returnType}" else ""
-
-        val mark = deprecatedMark(method.status)
-        return if (method.signature.isEmpty()) {
-            "- $mark${method.name}()$returnType - ${method.description}"
+    private fun formatParameters(signature: Signature): String =
+        if (signature.parameters.isEmpty()) {
+            ""
         } else {
-            buildString {
-                method.signature.forEach {
-                    appendLine("- $mark${method.name}(${it.format()})$returnType - ${it.description}")
-                }
+            signature.parameters.joinToString("\n", "Параметры («?» — необязательный):\n", "\n") {
+                "- ${it.name}${if (it.required) "" else "?"} (${it.type.types()}): ${it.description.trim()}"
             }
         }
-    }
 
-    /**
-     * Форматирует краткую информацию о свойстве
-     */
-    private fun formatPropertySummary(property: PropertyDefinition): String =
-        "- ${deprecatedMark(property.status)}${property.name}: ${property.propertyType} - ${property.description}"
+    private fun formatSuggestions(suggestions: List<Definition>): String =
+        if (suggestions.isEmpty()) "" else suggestions.joinToString("\n", "\nВозможно, нужно:\n") { formatLine(it) }
 
-    /**
-     * Форматирует краткую информацию о свойстве
-     */
-    private fun formatConstructorSummary(constructor: Signature): String =
-        "- ${deprecatedMark(constructor.status)}${constructor.name} - ${constructor.description}"
-
-    /**
-     * Предупреждение об устаревании и рекомендуемая замена (выводится сразу под заголовком).
-     */
-    private fun formatDeprecation(
-        status: ApiStatus,
-        compact: Boolean = false,
-    ): String {
+    private fun formatDeprecation(status: ApiStatus): String {
         if (!status.isDeprecated) return ""
-        val replacement =
-            status.replacements
-                .takeIf { it.isNotEmpty() }
-                ?.joinToString(", ") { "`$it`" }
-        return buildString {
-            if (compact) {
-                append("**⚠️ ${status.deprecated}**")
-                replacement?.let { append(" Рекомендуется использовать: $it") }
-                appendLine()
-            } else {
-                appendLine("> ⚠️ **${status.deprecated}**")
-                replacement?.let { appendLine("> **Рекомендуется использовать:** $it") }
-                appendLine()
-            }
-        }
+        return "⚠️ ${status.deprecated}" +
+            (status.replacements.takeIf { it.isNotEmpty() }?.joinToString(", ", " Рекомендуется использовать: ") { "`$it`" }.orEmpty()) + "\n"
     }
 
-    /**
-     * Версия появления и доступность (выводятся в конце описания элемента).
-     */
+    private fun shortDeprecation(status: ApiStatus): String =
+        if (!status.isDeprecated) {
+            ""
+        } else {
+            " ⚠️ не рекомендуется" + status.replacements.takeIf { it.isNotEmpty() }?.joinToString(", ", ", замена: ").orEmpty()
+        }
+
     private fun formatStatusDetails(status: ApiStatus): String =
         buildString {
-            status.since?.let { appendLine("**Версия:** $it") }
-            status.availability?.let { appendLine("**Доступность:** $it") }
-            if (isNotEmpty()) appendLine()
+            status.since?.let { appendLine("Версия: ${it.trim().removePrefix("Доступен, начиная ")}") }
+            status.availability?.let { appendLine("Доступность: ${it.trim()}") }
         }
 
-    /** Раздел «Примечание:» справки (ограничения, особенности веб-клиента, связь со свойствами конфигурации). */
-    private fun formatNote(note: String): String = if (note.isBlank()) "" else "**Примечание:** ${note.trim()}\n\n"
+    private fun formatNote(note: String): String = if (note.isBlank()) "" else "Примечание: ${note.trim()}\n"
 
-    private fun deprecatedMark(status: ApiStatus) = if (status.isDeprecated) "⚠️ (не рекомендуется) " else ""
-
-    private fun Definition.deprecatedStatus(): ApiStatus? =
+    private fun Definition.ownerName(): String? =
         when (this) {
-            is MethodDefinition -> status
-            is PropertyDefinition -> status
-            is PlatformTypeDefinition -> status
-        }.takeIf { it.isDeprecated }
-}
+            is MethodDefinition -> ownerType
+            is PropertyDefinition -> ownerType
+            is PlatformTypeDefinition -> null
+        }
 
-fun Signature.format() =
-    parameters.joinToString(", ") { param ->
-        "${param.name}${if (!param.required) "?" else ""}: ${param.type}"
+    private fun Definition.englishName(): String =
+        when (this) {
+            is MethodDefinition -> nameEn
+            is PropertyDefinition -> nameEn
+            is PlatformTypeDefinition -> nameEn
+        }
+
+    private fun Definition.isThickOnly() = apiStatus.isThickClientOnly
+
+    private fun PropertyDefinition.isEnumValue() = ownerType != null && propertyType == ownerType && isReadOnly
+
+    companion object {
+        private const val NOT_FOUND = "❌ **Не найдено:** Ничего не найдено"
+        private const val THICK_ONLY = "⚠️ Только толстый клиент (обычные формы / обычное приложение)"
+
+        /** Сколько вариантов типа показывать в списках; в карточке — все. */
+        private const val MAX_UNION = 4
+
+        /** Предел списка членов, знаков (около 2,5 тысячи токенов). */
+        private const val LIST_LIMIT = 8_000
+
+        /** Предел ответа с полными карточками, знаков (меньше порога Claude Code в 10 тысяч токенов). */
+        private const val FULL_LIMIT = 24_000
+
+        /** Первая фраза описания, не длиннее [limit]. */
+        internal fun brief(
+            text: String,
+            limit: Int,
+        ): String {
+            val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val sentence = line.split(Regex("(?<=[.!?])\\s+(?=[А-ЯЁA-Z])"), limit = 2).first()
+            if (sentence.length <= limit) return sentence
+            return sentence.take(limit).substringBeforeLast(' ') + "…"
+        }
+
+        /** Первое предложение «Доступности» — перечень контекстов. */
+        private fun String.contexts() = lineSequence().first().substringBefore('.').trim().lowercase()
+
+        private fun String.version() = Regex("\\d+(\\.\\d+)+").find(this)?.value
+
+        /** «Число,Строка» → «Число|Строка», чтобы варианты типа не путались со следующим параметром. */
+        internal fun String.types(max: Int = Int.MAX_VALUE): String {
+            val variants = split(',').map { it.trim() }
+            return variants.take(max).joinToString("|") + if (variants.size > max) "|…ещё ${variants.size - max}" else ""
+        }
     }
+
+    /** Параметры с типами — для списков. */
+    private fun Signature.format(maxTypes: Int) = parameters.joinToString(", ") { "${it.name}${if (it.required) "" else "?"}: ${it.type.types(maxTypes)}" }
+
+    /** Только имена: типы и описания идут следом списком. */
+    private fun Signature.names() = parameters.joinToString(", ") { it.name + if (it.required) "" else "?" }
+}

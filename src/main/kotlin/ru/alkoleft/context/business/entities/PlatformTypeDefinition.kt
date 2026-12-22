@@ -25,6 +25,8 @@ data class PlatformTypeDefinition(
     val tocName: String? = null,
     /** Раздел «Примечание:» страницы справки. */
     val note: String = "",
+    /** Английское имя из справки (для поиска). */
+    val nameEn: String = "",
 ) : Definition {
     /**
      * Проверяет, содержит ли тип методы

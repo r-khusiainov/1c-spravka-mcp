@@ -44,4 +44,13 @@ class PlatformRepository(
         type: PlatformTypeDefinition,
         memberName: String,
     ) = searchEngine.findTypeMember(type, memberName)
+
+    override fun findSimilar(
+        name: String,
+        type: ApiType?,
+    ) = searchEngine.findSimilar(name, type)
+
+    override fun isKnownName(name: String) = searchEngine.isKnownName(name)
+
+    override fun findMembers(name: String) = searchEngine.findMembers(name)
 }

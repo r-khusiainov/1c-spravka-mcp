@@ -19,4 +19,8 @@ data class PropertyDefinition(
     val status: ApiStatus = ApiStatus(),
     /** Раздел «Примечание:» страницы справки. */
     val note: String = "",
+    /** Английское имя из справки (для поиска). */
+    val nameEn: String = "",
+    /** Тип-владелец; пусто у глобальных свойств. */
+    val ownerType: String? = null,
 ) : Definition
