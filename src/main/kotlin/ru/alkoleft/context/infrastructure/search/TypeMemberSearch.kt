@@ -26,7 +26,7 @@ class TypeMemberSearch(
             val memberName = words.drop(end).joinToString(" ")
             return owners.flatMap { owner ->
                 searchMembersInType(owner, memberName, apiType).map { member ->
-                    if (member.name.equals(memberName, ignoreCase = true)) {
+                    if (member.name.equals(memberName, ignoreCase = true) || member.english.equals(memberName, ignoreCase = true)) {
                         SearchResult(member, -1, 0, "exact-type-member")
                     } else {
                         typeMember(member)
@@ -37,8 +37,10 @@ class TypeMemberSearch(
         return emptyList()
     }
 
+    private fun Definition.matches(query: String) = query in name.lowercase() || query in english.lowercase()
+
     /**
-     * Члены типа, имя которых содержит [memberQuery]. Фильтр [apiType] — как в [RegularSearch]:
+     * Члены типа, русское или английское имя которых содержит [memberQuery]. Фильтр [apiType] — как в [RegularSearch]:
      * METHOD — только методы, PROPERTY — только свойства, TYPE — членов типа нет;
      * без фильтра (и для CONSTRUCTOR) — методы, свойства и события.
      */
@@ -54,21 +56,21 @@ class TypeMemberSearch(
         // Поиск среди методов
         if (anyKind || apiType == ApiType.METHOD) {
             type.methods
-                .filter { it.name.lowercase().contains(queryLower) }
+                .filter { it.matches(queryLower) }
                 .forEach { results.add(it) }
         }
 
         // Поиск среди свойств
         if (anyKind || apiType == ApiType.PROPERTY) {
             type.properties
-                .filter { it.name.lowercase().contains(queryLower) }
+                .filter { it.matches(queryLower) }
                 .forEach { results.add(it) }
         }
 
         // События — только без фильтра по виду элемента
         if (anyKind) {
             type.events
-                .filter { it.name.lowercase().contains(queryLower) }
+                .filter { it.matches(queryLower) }
                 .forEach { results.add(it) }
         }
 

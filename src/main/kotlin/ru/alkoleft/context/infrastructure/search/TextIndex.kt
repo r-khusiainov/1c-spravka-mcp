@@ -17,7 +17,8 @@ val Definition.owner: String?
             is PlatformTypeDefinition -> null
         }
 
-private val Definition.english: String
+/** Английское имя из справки. */
+internal val Definition.english: String
     get() =
         when (this) {
             is MethodDefinition -> nameEn

@@ -17,6 +17,7 @@ import ru.alkoleft.context.business.entities.Signature
 import ru.alkoleft.context.business.entities.apiStatus
 import ru.alkoleft.context.business.services.ResponseFormatterService
 import ru.alkoleft.context.exceptions.DomainException
+import ru.alkoleft.context.infrastructure.persistent.storage.GLOBAL_CONTEXT_TYPE
 
 /**
  * Ответы для языковой модели: каждый знак ответа занимает её контекст, поэтому список — строка на элемент,
@@ -128,13 +129,16 @@ class MarkdownFormatterService : ResponseFormatterService {
         members
             .groupBy {
                 when {
-                    it is MethodDefinition && it.isEvent -> "События"
+                    it is MethodDefinition && it.isEvent -> "События" + it.module()
                     it is MethodDefinition -> "Методы"
                     it is PropertyDefinition && it.isEnumValue() -> "Значения"
                     else -> "Свойства"
                 }
             }.entries
             .joinToString("\n") { (title, list) -> "$title:\n" + list.joinToString(separator) { line(it) } }
+
+    /** Модуль глобального события: « (Модуль приложения)»; у событий обычных типов пусто. */
+    private fun MethodDefinition.module() = ownerType?.takeIf { it.startsWith("$GLOBAL_CONTEXT_TYPE (") }?.removePrefix(GLOBAL_CONTEXT_TYPE).orEmpty()
 
     private fun memberLine(
         member: Definition,

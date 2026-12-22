@@ -41,6 +41,16 @@ class TextIndexTest {
     }
 
     @Test
+    fun `english type and member pair`() {
+        val names = TypeNames(listOf(table, collection))
+        val search = TypeMemberSearch(names::candidates)
+        assertEquals(sort, search.search("valuetable sort").single().item)
+        assertEquals("exact-type-member", search.search("ValueTable Sort").single().matchType)
+        assertEquals(sort, search.search("таблицазначений sor", ApiType.METHOD).single().item)
+        assertTrue(search.search("valuetable sort", ApiType.PROPERTY).isEmpty())
+    }
+
+    @Test
     fun `words ignore prepositions and endings`() {
         assertEquals(replace, index.text("заменить подстроку в строке", null).first())
         assertEquals(sort, index.text("сортировка таблицы значений", null).first())

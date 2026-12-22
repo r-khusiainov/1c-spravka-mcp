@@ -57,6 +57,20 @@ class MarkdownFormatterServiceTest {
     }
 
     @Test
+    fun `global events are grouped by module in every list`() {
+        fun event(module: String) = MethodDefinition("ПриНачалеРаботыСистемы", "Возникает.", "", emptyList(), isEvent = true, ownerType = "ГлобальныйКонтекст ($module)")
+        val events = listOf(event("Модуль приложения"), event("Модуль внешнего соединения"))
+        val global = PlatformTypeDefinition("ГлобальныйКонтекст", "", emptyList(), emptyList(), emptyList(), events = events)
+        val big = global.copy(methods = List(900) { method.copy(name = "Метод$it", ownerType = null) })
+        for (list in listOf(formatter.formatTypeMembers(global), formatter.formatTypeMembers(big), formatter.formatTypeMembers(big, filter = "ПриНачале"))) {
+            assertTrue("События (Модуль приложения):\nПриНачалеРаботыСистемы" in list, list.takeLast(300))
+            assertTrue("События (Модуль внешнего соединения):\nПриНачалеРаботыСистемы" in list)
+        }
+        val form = PlatformTypeDefinition("Форма", "", emptyList(), emptyList(), emptyList(), events = listOf(event("x").copy(ownerType = "Форма")))
+        assertTrue("События:\n" in formatter.formatTypeMembers(form))
+    }
+
+    @Test
     fun `empty type differs from unknown one`() {
         val answer = formatter.formatTypeMembers(PlatformTypeDefinition("Пустой", "", emptyList(), emptyList(), emptyList()))
         assertTrue("есть в справке" in answer)
