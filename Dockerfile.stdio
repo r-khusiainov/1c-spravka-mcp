@@ -1,16 +1,11 @@
 # Работает и на Intel, и на Apple Silicon
 FROM eclipse-temurin:17-jre-jammy
 
-ARG APP_VERSION=0.2.2
+ARG APP_VERSION=1.0.0
 
 WORKDIR /app
-COPY mcp-bsl-context-${APP_VERSION}.jar /app/mcp-bsl-context.jar
+COPY 1c-spravka-mcp-${APP_VERSION}.jar /app/1c-spravka-mcp.jar
 
-# ENTRYPOINT чтобы STDIO сразу уходил наружу
-ENTRYPOINT ["java","-jar","/app/mcp-bsl-context.jar"]
-
-# Дополнительные аргументы (например --platform-path)
-# получим из docker run, поэтому CMD не задаём
-
-# Run the application in SSE mode
-CMD ["java", "-jar", "/app/mcp-bsl-context.jar", "--mode", "stdio", "--platform-path", "/app/1c-platform"]
+# Ответы идут в stdout. Аргументы из docker run заменяют CMD целиком.
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-jar", "/app/1c-spravka-mcp.jar"]
+CMD ["--mode", "stdio", "--platform-path", "/app/1c-platform"]

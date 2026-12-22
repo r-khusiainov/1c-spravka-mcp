@@ -7,13 +7,12 @@ plugins {
     alias(libs.plugins.gradle.git.properties)
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
-    id("maven-publish")
     jacoco
     alias(libs.plugins.ktlint)
 }
 
-group = "io.github.alkoleft"
-version = "0.3.2-SNAPSHOT"
+group = "io.github.r-khusiainov"
+version = "1.0.0-SNAPSHOT"
 
 gitVersioning.apply {
     refs {
@@ -120,24 +119,6 @@ tasks.named("bootStartScripts") {
 
 tasks.named("startScripts") {
     dependsOn("bootJar")
-}
-
-publishing {
-    repositories {
-        maven {
-            name = "mcp-bsl-context"
-            url = uri("https://maven.pkg.github.com/alkoleft/mcp-bsl-platform-context")
-            credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                password = System.getenv("GITHUB_TOKEN")
-            }
-        }
-    }
-    publications {
-        register<MavenPublication>("gpr") {
-            from(components["java"])
-        }
-    }
 }
 
 // Настройка JaCoCo для генерации отчёта покрытия тестов

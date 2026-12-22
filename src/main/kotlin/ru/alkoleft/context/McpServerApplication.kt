@@ -17,7 +17,7 @@ import org.springframework.boot.runApplication
 class McpServerApplication
 
 fun main(args: Array<String>) {
-    val parser = ArgParser("mcp-bsl-context")
+    val parser = ArgParser("1c-spravka-mcp")
 
     val platformPath by parser.option(
         ArgType.String,
