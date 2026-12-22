@@ -41,7 +41,7 @@ class SimpleSearchEngine(
 
     private var typeNames = TypeNames(emptyList())
     private val compoundTypeSearch = CompoundTypeSearch(startWithIndexes)
-    private val typeMemberSearch = TypeMemberSearch { typeNames.candidates(it) }
+    private val typeMemberSearch = TypeMemberSearch { typeNames.owners(it) }
     private val regularSearch = RegularSearch(startWithIndexes) { typeNames.candidates(it) }
     private var textIndex = TextIndex(emptyList(), emptyList(), emptyList())
 
@@ -50,7 +50,7 @@ class SimpleSearchEngine(
 
         try {
             context.load()
-            typeNames = TypeNames(context.types)
+            typeNames = TypeNames(context.types, context.properties)
             textIndex = TextIndex(context.types, context.methods, context.properties)
             hashIndexes.load(context)
             startWithIndexes.load(context)
@@ -79,12 +79,18 @@ class SimpleSearchEngine(
     override fun search(searchQuery: SearchQuery): List<Definition> =
         initializeIfNeed { search(searchQuery.query, searchQuery.maxResults, searchQuery.apiType) }
 
-    override fun findType(name: String) = initializeIfNeed {
-        val candidates = typeNames.candidates(name)
+    override fun findType(name: String) = initializeIfNeed { single(name, typeNames.candidates(name)) }
+
+    override fun findOwner(name: String) = initializeIfNeed { single(name, typeNames.owners(name)) }
+
+    private fun single(
+        name: String,
+        candidates: List<PlatformTypeDefinition>,
+    ): PlatformTypeDefinition? {
         if (candidates.size > 1) {
             throw InvalidSearchQueryException("Уточните тип '$name': " + candidates.joinToString { it.name })
         }
-        candidates.singleOrNull()
+        return candidates.singleOrNull()
     }
 
     override fun findProperty(name: String) = initializeIfNeed { hashIndexes.properties.get(name).firstOrNull() ?: global(name, ApiType.PROPERTY) }
@@ -142,7 +148,7 @@ class SimpleSearchEngine(
         val trimmed = query.trim()
         if ('.' !in trimmed || typeNames.candidates(trimmed).isNotEmpty()) return trimmed.lowercase()
         val owner = trimmed.substringBeforeLast('.')
-        val spaced = if (typeNames.candidates(owner).isNotEmpty()) "$owner ${trimmed.substringAfterLast('.')}" else trimmed.replace('.', ' ')
+        val spaced = if (typeNames.owners(owner).isNotEmpty()) "$owner ${trimmed.substringAfterLast('.')}" else trimmed.replace('.', ' ')
         return spaced.trim().lowercase()
     }
 

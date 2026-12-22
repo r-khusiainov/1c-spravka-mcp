@@ -79,7 +79,7 @@ class PlatformContextMcpController(
         name = "getMember",
         description =
             "Полная карточка метода, свойства или события типа: сигнатура, параметры, результат, доступность, замена устаревшего. " +
-                "Подходят «ДокументОбъект» и «ДокументОбъект.ЗаказКлиента» (существование объекта конфигурации не проверяется). " +
+                "Тип можно писать как в коде: «ДокументОбъект.ЗаказКлиента», «Справочники.Номенклатура», «ФоновыеЗадания»; объект конфигурации не проверяется. " +
                 "Глобальные события — тип «ГлобальныйКонтекст».",
         annotations = McpTool.McpAnnotations(title = "Член типа 1С", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
     )
@@ -92,7 +92,7 @@ class PlatformContextMcpController(
         call("getMember", "$typeName|$memberName", { e ->
             when (e) {
                 is PlatformTypeNotFoundException -> searchService.suggest(typeName)
-                is TypeMemberNotFoundException -> searchService.suggestMembers(searchService.getType(typeName), memberName)
+                is TypeMemberNotFoundException -> searchService.suggestMembers(searchService.getOwner(typeName), memberName)
                 else -> emptyList()
             }
         }) {
@@ -116,7 +116,7 @@ class PlatformContextMcpController(
         detail: String? = null,
     ): String =
         call("getMembers", "$typeName|$filter|$detail", { e -> if (e is PlatformTypeNotFoundException) searchService.suggest(typeName) else emptyList() }) {
-            formatter.formatTypeMembers(searchService.getType(typeName), filter, detail.equals("full", ignoreCase = true))
+            formatter.formatTypeMembers(searchService.getOwner(typeName), filter, detail.equals("full", ignoreCase = true))
         }
 
     @McpTool(

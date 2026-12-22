@@ -36,6 +36,8 @@ class PlatformRepository(
 
     override fun findType(name: String) = searchEngine.findType(name)
 
+    override fun findOwner(name: String) = searchEngine.findOwner(name)
+
     override fun findProperty(name: String) = searchEngine.findProperty(name)
 
     override fun findMethod(name: String) = searchEngine.findMethod(name)

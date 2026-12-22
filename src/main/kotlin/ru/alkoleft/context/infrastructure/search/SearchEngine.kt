@@ -22,6 +22,9 @@ interface SearchEngine {
 
     fun findType(name: String): PlatformTypeDefinition?
 
+    /** Тип-владелец члена: кроме имени типа понимает глобальное свойство и «Справочники.Номенклатура». */
+    fun findOwner(name: String): PlatformTypeDefinition?
+
     fun findProperty(name: String): PropertyDefinition?
 
     fun findMethod(name: String): MethodDefinition?

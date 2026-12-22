@@ -81,6 +81,12 @@ class ContextSearchService(
         return repository.findType(typeName) ?: throw PlatformTypeNotFoundException(typeName)
     }
 
+    /** Тип, члены которого имеет в виду запись из кода: «ТаблицаЗначений», «ФоновыеЗадания», «Справочники.Номенклатура». */
+    fun getOwner(name: String): PlatformTypeDefinition {
+        if (name.isBlank()) throw InvalidSearchQueryException("Имя типа не может быть пустым")
+        return repository.findOwner(name) ?: throw PlatformTypeNotFoundException(name)
+    }
+
     /** Похожие члены типа: содержат запрос, входят в него или отличаются окончанием. */
     fun suggestMembers(
         type: PlatformTypeDefinition,
@@ -105,7 +111,7 @@ class ContextSearchService(
             throw InvalidSearchQueryException("Имя типа и имя элемента не могут быть пустыми")
         }
 
-        val type = repository.findType(typeName)
+        val type = repository.findOwner(typeName)
         if (type == null) {
             logger.warn { "findMemberByTypeAndName: type '$typeName' not found" }
             throw PlatformTypeNotFoundException(typeName)

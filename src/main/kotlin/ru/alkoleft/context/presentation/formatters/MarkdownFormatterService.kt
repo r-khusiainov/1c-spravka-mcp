@@ -76,7 +76,9 @@ class MarkdownFormatterService : ResponseFormatterService {
     ): String {
         if (result.isEmpty()) return "У типа «$typeName» конструкторов в справке нет."
         // Действующие конструкторы раньше устаревших
-        return result.sortedBy { if (it.status.isDeprecated) 1 else 0 }.joinToString("\n\n") { signature ->
+        // Доступность обычно одинакова у всех вариантов: тогда она выводится один раз в конце
+        val common = result.map { it.status.availability }.distinct().singleOrNull()
+        val variants = result.sortedBy { if (it.status.isDeprecated) 1 else 0 }.joinToString("\n\n") { signature ->
             buildString {
                 appendLine("Новый $typeName(${signature.names()})")
                 append(signature.name.trim())
@@ -85,8 +87,10 @@ class MarkdownFormatterService : ResponseFormatterService {
                 append(formatDeprecation(signature.status))
                 append(formatParameters(signature))
                 append(formatNote(signature.note))
+                append(formatStatusDetails(if (common == null) signature.status else signature.status.copy(availability = null)))
             }.trimEnd()
         }
+        return variants + common?.let { "\n" + formatStatusDetails(ApiStatus(availability = it)).trimEnd() }.orEmpty()
     }
 
     private fun formatType(type: PlatformTypeDefinition): String =

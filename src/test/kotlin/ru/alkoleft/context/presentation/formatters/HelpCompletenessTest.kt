@@ -29,11 +29,10 @@ class HelpCompletenessTest {
             missing(formatter.formatMember(member, type.name), texts(member), "${type.name}.${member.name}")
         }
 
-    /** Известный пробел: версия и доступность конструктора не выводятся. После исправления проверять и их. */
     @Test
     fun `constructor cards keep every text of the help`() =
         check(types.asSequence().filter { it.constructors.isNotEmpty() }) { type ->
-            missing(formatter.formatConstructors(type.constructors, type.name), type.constructors.flatMap { texts(it) + it.name + it.note + listOfNotNull(it.status.deprecated) + it.status.replacements }, type.name)
+            missing(formatter.formatConstructors(type.constructors, type.name), type.constructors.flatMap { texts(it) + it.name + it.note + texts(it.status) }, type.name)
         }
 
     @Test

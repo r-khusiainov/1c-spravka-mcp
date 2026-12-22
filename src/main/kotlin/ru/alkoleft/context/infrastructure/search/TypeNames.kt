@@ -1,8 +1,16 @@
 package ru.alkoleft.context.infrastructure.search
 
 import ru.alkoleft.context.business.entities.PlatformTypeDefinition
+import ru.alkoleft.context.business.entities.PropertyDefinition
 
-class TypeNames(types: List<PlatformTypeDefinition>) {
+class TypeNames(
+    types: List<PlatformTypeDefinition>,
+    globalProperties: List<PropertyDefinition> = emptyList(),
+) {
+    private val propertyTypes =
+        globalProperties
+            .flatMap { property -> listOf(property.name, property.nameEn).filter { it.isNotBlank() }.map { it.lowercase() to property.propertyType } }
+            .toMap()
     private val exact = types.groupBy { it.name.lowercase() }
     private val aliases = mutableMapOf<String, MutableList<PlatformTypeDefinition>>()
 
@@ -31,6 +39,21 @@ class TypeNames(types: List<PlatformTypeDefinition>) {
     }
 
     /**
+     * Тип, у которого искать член по записи из кода: имя типа, глобальное свойство («ФоновыеЗадания» → МенеджерФоновыхЗаданий)
+     * или объект конфигурации через менеджер («Справочники.Номенклатура» → СправочникМенеджер.<Имя справочника>).
+     */
+    fun owners(name: String): List<PlatformTypeDefinition> =
+        candidates(name)
+            .ifEmpty { propertyTypes[name.lowercase()]?.split(',')?.flatMap { candidates(it.trim()) }.orEmpty() }
+            .ifEmpty { managed(name) }
+
+    private fun managed(name: String): List<PlatformTypeDefinition> {
+        val parts = name.split('.')
+        if (parts.size != 2 || parts[1].isBlank() || ' ' in name) return emptyList()
+        return managers[parts[0].lowercase()]?.let { candidates(it + "Менеджер") }.orEmpty()
+    }
+
+    /**
      * Имя с конкретным объектом конфигурации: «ДокументОбъект.ЗаказКлиента» → «ДокументОбъект.<Имя документа>».
      * Число частей должно совпадать с заголовком справки; существование объекта сервер не проверяет.
      */
@@ -49,6 +72,18 @@ class TypeNames(types: List<PlatformTypeDefinition>) {
     }
 
     private companion object {
+        /** Глобальное свойство → начало имени типа менеджера одного объекта. */
+        val managers =
+            mapOf(
+                "Справочники" to "Справочник", "Документы" to "Документ", "Перечисления" to "Перечисление", "Константы" to "Константа",
+                "ЖурналыДокументов" to "ЖурналДокументов", "Отчеты" to "Отчет", "Обработки" to "Обработка",
+                "ПланыВидовХарактеристик" to "ПланВидовХарактеристик", "ПланыСчетов" to "ПланСчетов", "ПланыВидовРасчета" to "ПланВидовРасчета",
+                "ПланыОбмена" to "ПланОбмена", "РегистрыСведений" to "РегистрСведений", "РегистрыНакопления" to "РегистрНакопления",
+                "РегистрыБухгалтерии" to "РегистрБухгалтерии", "РегистрыРасчета" to "РегистрРасчета", "БизнесПроцессы" to "БизнесПроцесс",
+                "Задачи" to "Задача", "Последовательности" to "Последовательность", "КритерииОтбора" to "КритерийОтбора",
+                "ХранилищаНастроек" to "ХранилищеНастроек",
+            ).mapKeys { it.key.lowercase() }
+
         val prefixes = listOf(
             "", "БизнесПроцесс", "ВнешнийОтчет", "ВнешняяОбработка", "Документ",
             "Задача", "Обработка", "Отчет", "ПланВидовРасчета", "ПланВидовХарактеристик",
