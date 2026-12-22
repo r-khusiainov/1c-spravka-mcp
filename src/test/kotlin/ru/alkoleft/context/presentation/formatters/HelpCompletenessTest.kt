@@ -1,0 +1,103 @@
+package ru.alkoleft.context.presentation.formatters
+
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import ru.alkoleft.context.PlatformHelp
+import ru.alkoleft.context.business.entities.ApiStatus
+import ru.alkoleft.context.business.entities.Definition
+import ru.alkoleft.context.business.entities.MethodDefinition
+import ru.alkoleft.context.business.entities.PlatformTypeDefinition
+import ru.alkoleft.context.business.entities.PropertyDefinition
+import ru.alkoleft.context.business.entities.Signature
+import ru.alkoleft.context.business.entities.apiStatus
+
+/** Все типы и члены настоящей справки: карточки ничего не теряют, списки не разрастаются. */
+class HelpCompletenessTest {
+    private val formatter = MarkdownFormatterService()
+    private val types get() = PlatformHelp.storage.types
+
+    @Test
+    fun `help is loaded completely`() {
+        assertTrue(types.size > 2_000, "типов ${types.size}")
+        assertTrue(PlatformHelp.storage.methods.size > 400 && PlatformHelp.storage.properties.size > 80)
+        assertTrue(types.sumOf { it.members().size } > 15_000, "членов ${types.sumOf { it.members().size }}")
+    }
+
+    @Test
+    fun `member cards keep every text of the help`() =
+        check(types.asSequence().flatMap { type -> type.members().map { type to it } }) { (type, member) ->
+            missing(formatter.formatMember(member, type.name), texts(member), "${type.name}.${member.name}")
+        }
+
+    /** Известный пробел: версия и доступность конструктора не выводятся. После исправления проверять и их. */
+    @Test
+    fun `constructor cards keep every text of the help`() =
+        check(types.asSequence().filter { it.constructors.isNotEmpty() }) { type ->
+            missing(formatter.formatConstructors(type.constructors, type.name), type.constructors.flatMap { texts(it) + it.name + it.note + listOfNotNull(it.status.deprecated) + it.status.replacements }, type.name)
+        }
+
+    @Test
+    fun `lists name every member and stay within the limit`() =
+        check(types.asSequence()) { type ->
+            val list = formatter.formatTypeMembers(type)
+            val lost = type.members().map { it.name }.filterNot { it in list }
+            when {
+                lost.isNotEmpty() -> "${type.name}: в списке нет ${lost.take(3)}"
+                list.length > LIST_LIMIT -> "${type.name}: список ${list.length} знаков"
+                else -> null
+            }
+        }
+
+    @Test
+    fun `type cards and full lists stay within the limit`() =
+        check(types.asSequence()) { type ->
+            val card = formatter.formatMember(type).length - type.description.length - type.note.length
+            val full = formatter.formatTypeMembers(type, full = true).length
+            if (card > LIST_LIMIT || full > FULL_LIMIT) "${type.name}: карточка $card, полный список $full знаков" else null
+        }
+
+    @Test
+    fun `search never expands a type into its members`() =
+        check(types.asSequence()) { type ->
+            formatter.formatSearchResults(listOf(type)).length.takeIf { it > 700 }?.let { "${type.name}: $it знаков" }
+        }
+
+    private fun PlatformTypeDefinition.members(): List<Definition> = methods + properties + events
+
+    private fun texts(member: Definition): List<String> =
+        when (member) {
+            is MethodDefinition ->
+                member.signature.flatMap(::texts) + member.signature.map { it.name }.filterNot { it == "Основная" } +
+                    member.returnType.split(',') + member.returnDescription + member.note
+            is PropertyDefinition -> member.propertyType.split(',') + member.note
+            is PlatformTypeDefinition -> emptyList()
+        } + member.name + member.description + texts(member.apiStatus)
+
+    private fun texts(signature: Signature): List<String> =
+        signature.parameters.flatMap { it.type.split(',') + it.name + it.description } + signature.description
+
+    private fun texts(status: ApiStatus): List<String> =
+        listOfNotNull(status.deprecated, status.since?.removePrefix("Доступен, начиная "), status.availability) + status.replacements
+
+    private fun missing(
+        card: String,
+        texts: List<String>,
+        name: String,
+    ): String? = texts.map { it.trim() }.firstOrNull { it.isNotEmpty() && it !in card }?.let { "$name: потеряно «${it.take(80)}»" }
+
+    private fun <T> check(
+        items: Sequence<T>,
+        problem: (T) -> String?,
+    ) {
+        val problems = items.mapNotNull(problem).toList()
+        assertTrue(problems.isEmpty(), problems.take(10).joinToString("\n", "Нарушений: ${problems.size}\n"))
+    }
+
+    private companion object {
+        /** Около 7 тысяч токенов: столько занимает перечень имён глобального контекста. */
+        const val LIST_LIMIT = 20_000
+
+        /** Ниже 50 тысяч знаков, после которых Claude Code сохраняет ответ в файл. */
+        const val FULL_LIMIT = 45_000
+    }
+}

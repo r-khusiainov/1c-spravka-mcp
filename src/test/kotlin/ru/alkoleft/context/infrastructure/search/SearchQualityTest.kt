@@ -1,0 +1,94 @@
+package ru.alkoleft.context.infrastructure.search
+
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import ru.alkoleft.context.PlatformHelp
+import ru.alkoleft.context.business.entities.Definition
+
+/**
+ * Запросы, которые поиск обязан понимать, на настоящей справке. Ожидаемый элемент должен войти в первые [TOP].
+ * Меняя поиск, дополняйте список, а не ослабляйте его. Элемент записан как «Тип.Член» или «Имя».
+ *
+ * Известный пробел: член по имени глобального свойства не находится
+ * («ФоновыеЗадания.Выполнить» => МенеджерФоновыхЗаданий.Выполнить). После исправления добавить в список.
+ */
+class SearchQualityTest {
+    private val expected =
+        """
+        # точные имена
+        СтрЗаменить => СтрЗаменить
+        HTTPСоединение => HTTPСоединение
+        ВидДвиженияНакопления => ВидДвиженияНакопления
+        ПриНачалеРаботыСистемы => ГлобальныйКонтекст (Модуль приложения).ПриНачалеРаботыСистемы
+        # тип и член
+        Запрос Выполнить => Запрос.Выполнить
+        Запрос.Выполнить => Запрос.Выполнить
+        ДокументТабличнаяЧасть Количество => Табличная часть.Количество
+        Массив.ВГраница => Массив.ВГраница
+        ТабличныйДокумент.Записать => ТабличныйДокумент.Записать
+        Расширение поля формы HTML => Расширение поля формы для поля HTML-документа
+        # член без типа
+        Сортировать => ТаблицаЗначений.Сортировать
+        УстановитьПараметр => Запрос.УстановитьПараметр
+        ПередЗаписью => ДокументОбъект.ПередЗаписью
+        ОбработкаПроведения => ДокументОбъект.ОбработкаПроведения
+        ПриОткрытии => ФормаКлиентскогоПриложения.ПриОткрытии
+        # английские имена
+        StrReplace => СтрЗаменить
+        StrSplit => СтрРазделить
+        ValueIsFilled => ЗначениеЗаполнено
+        ValueTable => ТаблицаЗначений
+        ValueTable.Sort => ТаблицаЗначений.Сортировать
+        Query Execute => Запрос.Выполнить
+        # опечатки
+        СтрЗаминить => СтрЗаменить
+        ТаблицаЗначенй => ТаблицаЗначений
+        ПоказатьВопросс => ПоказатьВопрос
+        БлокировкаДаных => БлокировкаДанных
+        # описание словами
+        заменить подстроку в строке => СтрЗаменить
+        разделить строку на массив => СтрРазделить
+        сортировка таблицы значений => ТаблицаЗначений.Сортировать
+        выгрузить результат запроса в таблицу => РезультатЗапроса.Выгрузить
+        прочитать JSON из строки => ПрочитатьJSON
+        текущая дата сеанса => ТекущаяДатаСеанса
+        подключить обработчик ожидания => ПодключитьОбработчикОжидания
+        открыть форму => ОткрытьФорму
+        начать транзакцию => НачатьТранзакцию
+        поместить во временное хранилище => ПоместитьВоВременноеХранилище
+        округлить число => Окр
+        """.trimIndent().lines().filterNot { it.startsWith("#") }.map { line -> line.split(" => ").let { it[0] to it[1] } }
+
+    /** Функции БСП и выдуманные имена: поиск не должен выдавать близкое за найденное. */
+    private val absent = listOf("ЗначениеРеквизитаОбъекта", "НесуществующийМетод", "СообщитьПользователю")
+
+    @Test
+    fun `known queries lead to the expected element`() {
+        val failures =
+            expected.mapNotNull { (query, element) ->
+                val found = PlatformHelp.search.searchAll(query, limit = TOP).map(::title)
+                if (element in found) null else "«$query»: нет $element, найдено $found"
+            }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n", "Не прошли ${failures.size} из ${expected.size}:\n"))
+    }
+
+    @Test
+    fun `exact names come first`() {
+        for (query in listOf("СтрЗаменить", "Запрос.Выполнить", "StrReplace", "ТаблицаЗначений", "ValueTable.Sort", "СтрЗаминить")) {
+            val element = expected.toMap()[query] ?: query
+            assertTrue(title(PlatformHelp.search.searchAll(query, limit = 1).single()) == element, query)
+        }
+    }
+
+    @Test
+    fun `absent names are reported as absent`() {
+        for (name in absent) assertTrue(PlatformHelp.search.isUnknownName(name), name)
+        for (name in listOf("СтрЗаменить", "StrReplace", "Сортировать", "ДокументОбъект")) assertTrue(!PlatformHelp.search.isUnknownName(name), name)
+    }
+
+    private fun title(item: Definition) = listOfNotNull(item.owner?.substringBefore(".<"), item.name.substringBefore(".<")).joinToString(".")
+
+    private companion object {
+        const val TOP = 5
+    }
+}
