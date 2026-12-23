@@ -264,12 +264,12 @@ private class TextTools(
     fun getInfo(
         name: String,
         type: String? = null,
-    ) = text(controller.getInfo(name, type, request("info", "name" to name, "type" to type)))
+    ) = text(controller.getInfo(name, type, null, request("info", "name" to name, "type" to type)))
 
     fun getMember(
         typeName: String,
         memberName: String,
-    ) = text(controller.getMember(typeName, memberName, request("getMember", "typeName" to typeName, "memberName" to memberName)))
+    ) = text(controller.getMember(typeName, memberName, null, request("getMember", "typeName" to typeName, "memberName" to memberName)))
 
     fun getMembers(typeName: String) = text(controller.getMembers(typeName, null, null, request("getMembers", "typeName" to typeName)))
 
