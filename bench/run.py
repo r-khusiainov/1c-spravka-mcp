@@ -1,10 +1,12 @@
 """Замер: одни и те же задачи агент решает без справки и со справкой, скрипт проверяет код по эталону.
 
-python run.py run --index index.json --url http://127.0.0.1:8080/mcp [--model sonnet] [--repeat 3] [--only http-post,email]
-python run.py report --index index.json
+python run.py run --url http://127.0.0.1:8080/mcp [--agent codex] [--model sonnet] [--repeat 3] [--only http-post,email]
+python run.py run --agent codex --jar mcp-bsl-context.jar --platform "C:\\Program Files\\1cv8\\8.3.27.1606"
+python run.py report
 """
 import argparse
 import json
+import os
 import random
 import re
 import shutil
@@ -44,22 +46,35 @@ def evaluate(checker, task, answer):
     return {"замечания": issues, "не использовано": missing, "без ошибок": clean, "решено": clean and not missing, "без типа": unknown}
 
 
-def session(claude, task, with_help, url, model, timeout):
-    command = [claude, "-p", "--model", model, "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+def server(options):
+    """Подключение справки: по адресу или запуском JAR на этом компьютере."""
+    if options.jar:
+        return {"command": options.java, "args": ["-jar", str(Path(options.jar).resolve()), "--platform-path", options.platform]}
+    return {"url": options.url}
+
+
+def events_of(text):
+    for line in text.splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def claude_session(program, task, with_help, options):
+    model, help_server = options.model or "sonnet", server(options)
+    if "url" in help_server:
+        help_server["type"] = "http"
+    command = [program, "-p", "--model", model, "--output-format", "stream-json", "--verbose", "--no-session-persistence",
                "--setting-sources", "", "--strict-mcp-config", "--tools", ""]
     with tempfile.TemporaryDirectory() as folder:  # пустой каталог: без CLAUDE.md и файлов проекта
         if with_help:
             config = Path(folder, "mcp.json")
-            config.write_text(json.dumps({"mcpServers": {"help": {"type": "http", "url": url}}}), encoding="utf-8")
+            config.write_text(json.dumps({"mcpServers": {"help": help_server}}), encoding="utf-8")
             command += ["--mcp-config", str(config), "--allowedTools", "mcp__help"]
         started = time.time()
-        done = subprocess.run(command, input=prompt(task), capture_output=True, text=True, encoding="utf-8", cwd=folder, timeout=timeout)
-    events = []
-    for line in done.stdout.splitlines():
-        try:
-            events.append(json.loads(line))
-        except ValueError:
-            continue
+        done = subprocess.run(command, input=prompt(task), capture_output=True, text=True, encoding="utf-8", cwd=folder, timeout=options.timeout)
+    events = list(events_of(done.stdout))
     init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
     result = next((e for e in events if e.get("type") == "result"), None)
     if result is None or result.get("is_error"):
@@ -77,18 +92,90 @@ def session(claude, task, with_help, url, model, timeout):
     }
 
 
+CODEX_CONFIG = """# Создан run.py. Замер не должен видеть ваши инструкции, навыки, подключения и командную строку
+approval_policy = "never"
+sandbox_mode = "read-only"
+web_search = "disabled"
+model_reasoning_effort = {effort}
+project_doc_max_bytes = 0
+[skills]
+include_instructions = false
+[features]
+shell_tool = false
+unified_exec = false
+multi_agent = false
+plugins = false
+apps = false
+hooks = false
+goals = false
+image_generation = false
+view_image = false
+sleep_tool = false
+"""
+
+
+def codex_home(options):
+    """Отдельная папка настроек Codex: вход выполняется в неё один раз, рабочие настройки не затрагиваются."""
+    home = Path(options.codex_home).resolve()
+    home.mkdir(parents=True, exist_ok=True)
+    quoted = lambda value: json.dumps(value, ensure_ascii=False)  # строки и списки JSON допустимы и в TOML
+    (home / "config.toml").write_text(CODEX_CONFIG.format(effort=quoted(options.effort)), encoding="utf-8")
+    keys = "".join(f"{key} = {quoted(value)}\n" for key, value in server(options).items())
+    (home / "spravka.config.toml").write_text(
+        f"[mcp_servers.help]\n{keys}required = true\nstartup_timeout_sec = 120\ndefault_tools_approval_mode = \"approve\"\n", encoding="utf-8")
+    return home
+
+
+def codex_session(program, task, with_help, options):
+    command = [program, "exec", "--json", "--ephemeral", "--ignore-rules", "--skip-git-repo-check"]
+    command += (["--model", options.model] if options.model else []) + (["--profile", "spravka"] if with_help else []) + ["-"]
+    environment = {**os.environ, "CODEX_HOME": str(Path(options.codex_home).resolve())}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        started = time.time()
+        done = subprocess.run(command, input=prompt(task), capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=folder, env=environment, timeout=options.timeout)
+    events = list(events_of(done.stdout))
+    items = [e["item"] for e in events if e.get("type") == "item.completed"]
+    messages = [item["text"] for item in items if item.get("type") == "agent_message"]
+    finished = next((e for e in events if e.get("type") == "turn.completed"), None)
+    if finished is None or not messages:
+        reasons = [str(e.get("message") or e.get("error")) for e in events if e.get("type") in ("error", "turn.failed")]
+        raise RuntimeError("; ".join(reasons)[-800:] or done.stderr.strip()[-800:] or "codex не вернул результат")
+    foreign = {item.get("type") for item in items} & {"command_execution", "file_change", "web_search"}
+    calls = [item for item in items if item.get("type") == "mcp_tool_call"]
+    foreign |= {item["server"] for item in calls if item.get("server") != "help"}
+    if foreign:
+        raise RuntimeError(f"сеанс не чистый, агент пользовался посторонними средствами: {', '.join(sorted(foreign))}")
+    if calls and all(item.get("status") == "failed" for item in calls):
+        raise RuntimeError(f"обращения к справке не выполнены: {calls[0].get('error')}")
+    usage = finished.get("usage", {})
+    return {
+        "ответ": messages[-1], "модель": f"Codex, {options.model or 'модель по умолчанию'}, {options.effort}",
+        "вызовы": [item["tool"] + json.dumps(item.get("arguments", {}), ensure_ascii=False) for item in calls],
+        "секунд": round(time.time() - started, 1), "вход": usage.get("input_tokens", 0), "выход": usage.get("output_tokens", 0), "цена": None,
+    }
+
+
 def run(options, checker):
-    claude = shutil.which(options.claude) or sys.exit("Не найдена команда claude: установите Claude Code и войдите в него")
+    if options.jar and not options.platform:
+        sys.exit("Вместе с --jar укажите --platform: каталог платформы 1С")
+    program = shutil.which(options.program or options.agent) or sys.exit(f"Не найдена команда {options.program or options.agent}: установите её и выполните вход")
+    session = {"claude": claude_session, "codex": codex_session}[options.agent]
+    if options.agent == "codex":
+        home = codex_home(options)
+        status = subprocess.run([program, "login", "status"], capture_output=True, env={**os.environ, "CODEX_HOME": str(home)}, stdin=subprocess.DEVNULL)
+        if status.returncode and not os.environ.get("CODEX_API_KEY"):
+            sys.exit(f"Выполните вход для замера: задайте переменную CODEX_HOME={home} и запустите codex login")
+    name = re.sub(r"[^\w.-]", "_", f"codex-{options.model or 'default'}-{options.effort}" if options.agent == "codex" else options.model or "sonnet")
     chosen = [t for t in TASKS if not options.only or t["имя"] in options.only.split(",")]
     todo = []
     for number in range(1, options.repeat + 1):
         for task in chosen:
             for mode in MODES:
-                path = Path(options.results, options.model, mode, f"{task['имя']}-{number}.json")
+                path = Path(options.results, name, mode, f"{task['имя']}-{number}.json")
                 if not path.exists():
                     todo.append((task, mode, path))
     random.shuffle(todo)  # чтобы время суток и нагрузка не достались одному режиму
-    print(f"Сеансов: {len(todo)}, модель {options.model}, одновременно {options.jobs}")
+    print(f"Сеансов: {len(todo)}, {name}, одновременно {options.jobs}")
     failures = []
 
     def work(item):
@@ -96,7 +183,7 @@ def run(options, checker):
         if len(failures) >= 3:
             return
         try:
-            data = session(claude, task, MODES[mode], options.url, options.model, options.timeout)
+            data = session(program, task, MODES[mode], options)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             failures.append(str(error))
             print(f"СБОЙ {mode} · {path.stem}: {error}", flush=True)
@@ -150,7 +237,7 @@ def report(options, checker):
             ("Время, с, медиана", lambda m: middle(m, "секунд")),
             ("Входные токены, медиана", lambda m: int(middle(m, "вход"))),
             ("Выходные токены, медиана", lambda m: int(middle(m, "выход"))),
-            ("Цена по тарифу API, $, всего", lambda m: round(sum(d["цена"] or 0 for _, d, _ in rows[m]), 2)),
+            ("Цена по тарифу API, $, всего", lambda m: round(sum(d["цена"] or 0 for _, d, _ in rows[m]), 2) if any(d["цена"] for _, d, _ in rows[m]) else "—"),
         ]
         model = rows["без справки"][0][1]["модель"] if total else folder.name
         lines += [f"## {model}", "", "| | " + " | ".join(MODES) + " |", "|---|" + "---:|" * len(MODES)]
@@ -183,13 +270,19 @@ def main():
     parser.add_argument("command", choices=["run", "report"])
     parser.add_argument("--index", default="index.json", help="эталон из helpindex.py")
     parser.add_argument("--url", default="http://127.0.0.1:8080/mcp", help="адрес сервера 1c-spravka-mcp в режиме http")
-    parser.add_argument("--model", default="sonnet")
+    parser.add_argument("--jar", help="вместо адреса: JAR сервера, запускается на этом компьютере")
+    parser.add_argument("--platform", help="каталог платформы 1С для --jar")
+    parser.add_argument("--java", default="java")
+    parser.add_argument("--agent", choices=["claude", "codex"], default="claude")
+    parser.add_argument("--model", help="по умолчанию sonnet для claude и модель Codex по умолчанию")
+    parser.add_argument("--effort", default="medium", help="глубина рассуждений, только для codex")
+    parser.add_argument("--codex-home", default="codex-home", help="папка настроек Codex для замера")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--only", help="имена задач через запятую")
     parser.add_argument("--results", default="results")
     parser.add_argument("--timeout", type=int, default=600)
-    parser.add_argument("--claude", default="claude")
+    parser.add_argument("--program", help="путь к claude или codex, если команды нет в PATH")
     options = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

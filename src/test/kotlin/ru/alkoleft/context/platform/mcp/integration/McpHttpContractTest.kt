@@ -65,6 +65,14 @@ class McpHttpContractTest {
     }
 
     @Test
+    fun `clients of newer protocol versions can connect`() {
+        val capabilities = mapOf("elicitation" to mapOf("form" to emptyMap<String, Any>(), "url" to emptyMap<String, Any>()), "future" to mapOf("a" to 1))
+        val client = mapOf("name" to "test", "version" to "1", "future" to true)
+        val answer = request("initialize", mapOf("protocolVersion" to "2025-11-25", "capabilities" to capabilities, "clientInfo" to client))
+        assertTrue(answer.path("result").path("serverInfo").has("name"), answer.toString())
+    }
+
+    @Test
     fun `call without session returns plain text`() {
         val answer = call("getMember", mapOf("typeName" to "ДокументОбъект.ЗаказКлиента", "memberName" to "Записать"))
         assertTrue(answer.startsWith("ДокументОбъект.<Имя документа>.Записать("), answer.take(200))
