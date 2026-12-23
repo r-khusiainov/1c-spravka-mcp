@@ -15,7 +15,7 @@ import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.PropertyDefinition
 import ru.alkoleft.context.business.valueobjects.ApiType
 import ru.alkoleft.context.business.valueobjects.SearchQuery
-import ru.alkoleft.context.exceptions.InvalidSearchQueryException
+import ru.alkoleft.context.exceptions.AmbiguousTypeException
 import ru.alkoleft.context.infrastructure.persistent.storage.PlatformContextStorage
 import ru.alkoleft.context.infrastructure.search.indexes.HashIndex
 import ru.alkoleft.context.infrastructure.search.indexes.Indexes
@@ -83,12 +83,14 @@ class SimpleSearchEngine(
 
     override fun findOwner(name: String) = initializeIfNeed { single(name, typeNames.owners(name)) }
 
+    override fun findOwners(name: String) = initializeIfNeed { typeNames.owners(name) }
+
     private fun single(
         name: String,
         candidates: List<PlatformTypeDefinition>,
     ): PlatformTypeDefinition? {
         if (candidates.size > 1) {
-            throw InvalidSearchQueryException("Уточните тип '$name': " + candidates.joinToString { it.name })
+            throw AmbiguousTypeException(name, candidates.map { it.name })
         }
         return candidates.singleOrNull()
     }

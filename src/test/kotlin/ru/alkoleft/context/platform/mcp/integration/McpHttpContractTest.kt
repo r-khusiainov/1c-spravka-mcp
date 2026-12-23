@@ -86,6 +86,31 @@ class McpHttpContractTest {
     }
 
     @Test
+    fun `wrong call is an error with a clear text`() {
+        val calls =
+            listOf(
+                Triple("search", emptyMap<String, Any>(), "не указан обязательный параметр query"),
+                Triple("getMember", mapOf("typeName" to "Массив"), "не указан обязательный параметр memberName"),
+                Triple("search", mapOf("query" to "Массив", "limit" to -1), "limit — от 1 до 50"),
+                Triple("search", mapOf("query" to "Массив", "type" to "абв"), "Неизвестный тип 'абв'"),
+                Triple("getMembers", mapOf("typeName" to "Массив", "detail" to "абв"), "detail — brief или full"),
+            )
+        for ((tool, arguments, text) in calls) {
+            val result = result(tool, arguments)
+            assertTrue(result["isError"].asBoolean(), "$tool$arguments")
+            assertTrue(text in result["content"].single()["text"].asText(), result.toString())
+        }
+        // «Не найдено» — ответ справки, а не сбой
+        assertFalse(result("getMembers", mapOf("typeName" to "Абракадабра"))["isError"].asBoolean())
+    }
+
+    @Test
+    fun `unknown parameter is named in the answer`() {
+        val answer = call("search", mapOf("query" to "Запрос", "limt" to 1))
+        assertTrue("Неизвестные параметры не учтены: limt" in answer && "тип Запрос" in answer, answer)
+    }
+
+    @Test
     fun `foreign web page is rejected`() {
         val expected =
             mapOf(
@@ -103,7 +128,12 @@ class McpHttpContractTest {
     private fun call(
         tool: String,
         arguments: Map<String, Any>,
-    ): String = request("tools/call", mapOf("name" to tool, "arguments" to arguments))["result"]["content"].single()["text"].asText()
+    ): String = result(tool, arguments)["content"].single()["text"].asText()
+
+    private fun result(
+        tool: String,
+        arguments: Map<String, Any>,
+    ): JsonNode = request("tools/call", mapOf("name" to tool, "arguments" to arguments))["result"]
 
     private fun request(
         method: String,

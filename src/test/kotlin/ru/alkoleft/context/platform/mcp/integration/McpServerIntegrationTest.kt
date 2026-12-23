@@ -1,6 +1,7 @@
 package ru.alkoleft.context.platform.mcp.integration
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.modelcontextprotocol.spec.McpSchema
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -22,7 +23,9 @@ class McpServerIntegrationTest {
     private val logger = KotlinLogging.logger {}
 
     @Autowired
-    private lateinit var mcpController: PlatformContextMcpController
+    private lateinit var controller: PlatformContextMcpController
+
+    private val mcpController by lazy { TextTools(controller) }
 
     @BeforeEach
     fun setUp() {
@@ -33,7 +36,7 @@ class McpServerIntegrationTest {
     @DisplayName("MCP сервер должен успешно запускаться")
     fun testMcpServerStartup() {
         // Arrange & Act
-        val isControllerAvailable = ::mcpController.isInitialized
+        val isControllerAvailable = ::controller.isInitialized
 
         // Assert
         assert(isControllerAvailable) { "MCP контроллер должен быть доступен" }
@@ -69,7 +72,7 @@ class McpServerIntegrationTest {
         // Assert
         assert(result.isNotEmpty()) { "Пустой запрос должен обрабатываться корректно" }
         assertEquals(
-            "❌ Невалидный поисковый запрос: Запрос не может быть пустым",
+            "❌ **Неверный запрос:** Запрос не может быть пустым",
             result,
             "Поиск должен возвращать ошибку для пустого запроса",
         )
@@ -246,4 +249,36 @@ class McpServerIntegrationTest {
         val memberResult = mcpController.getMember("НесуществующийТип12345", "НесуществующийЧлен12345")
         assert(infoResult.contains("❌")) { "Инструмент getMember должен вернуть ошибку" }
     }
+}
+
+/** Вызывает инструменты так же, как библиотека MCP, и возвращает текст ответа. */
+private class TextTools(
+    private val controller: PlatformContextMcpController,
+) {
+    fun search(
+        query: String,
+        type: String? = null,
+        limit: Int? = null,
+    ) = text(controller.search(query, type, limit, request("search", "query" to query, "type" to type, "limit" to limit)))
+
+    fun getInfo(
+        name: String,
+        type: String? = null,
+    ) = text(controller.getInfo(name, type, request("info", "name" to name, "type" to type)))
+
+    fun getMember(
+        typeName: String,
+        memberName: String,
+    ) = text(controller.getMember(typeName, memberName, request("getMember", "typeName" to typeName, "memberName" to memberName)))
+
+    fun getMembers(typeName: String) = text(controller.getMembers(typeName, null, null, request("getMembers", "typeName" to typeName)))
+
+    fun getConstructors(typeName: String) = text(controller.getConstructors(typeName, request("getConstructors", "typeName" to typeName)))
+
+    private fun request(
+        tool: String,
+        vararg arguments: Pair<String, Any?>,
+    ) = McpSchema.CallToolRequest(tool, arguments.toMap().filterValues { it != null })
+
+    private fun text(result: McpSchema.CallToolResult) = (result.content().single() as McpSchema.TextContent).text()
 }

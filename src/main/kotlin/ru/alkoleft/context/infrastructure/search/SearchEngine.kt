@@ -25,6 +25,9 @@ interface SearchEngine {
     /** Тип-владелец члена: кроме имени типа понимает глобальное свойство и «Справочники.Номенклатура». */
     fun findOwner(name: String): PlatformTypeDefinition?
 
+    /** Все типы, которые может означать запись: у «Справочник.Номенклатура» это менеджер, объект и ссылка. */
+    fun findOwners(name: String): List<PlatformTypeDefinition>
+
     fun findProperty(name: String): PropertyDefinition?
 
     fun findMethod(name: String): MethodDefinition?

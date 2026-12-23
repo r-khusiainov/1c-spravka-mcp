@@ -14,6 +14,9 @@ class TypeNames(
     private val exact = types.groupBy { it.name.lowercase() }
     private val aliases = mutableMapOf<String, MutableList<PlatformTypeDefinition>>()
 
+    /** Запись коллекции или вида объекта («Справочники», «Catalogs», «Справочник», «Catalog») → типы, которые за ней стоят. */
+    private val kinds = mutableMapOf<String, List<PlatformTypeDefinition>>()
+
     init {
         for (type in types) {
             val name = type.name
@@ -26,6 +29,16 @@ class TypeNames(
             }
             for (prefix in prefixes) addAlias(prefix + suffix, type)
         }
+        for ((collection, kind) in managers) {
+            val manager = candidates(kind + "Менеджер")
+            val english = globalProperties.firstOrNull { it.name.equals(collection, ignoreCase = true) }?.nameEn.orEmpty()
+            for (name in listOf(collection, english)) kinds[name.lowercase()] = manager
+            // «Справочник.Номенклатура» не говорит, нужен менеджер, объект или ссылка: решает имя члена
+            val all = listOf("Менеджер", "Объект", "Ссылка").flatMap { candidates(kind + it) }
+            val englishKind = manager.firstOrNull()?.nameEn?.substringBefore(".<")?.removeSuffix("Manager").orEmpty()
+            for (name in listOf(kind, englishKind)) kinds[name.lowercase()] = all
+        }
+        kinds.remove("")
     }
 
     private fun addAlias(name: String, type: PlatformTypeDefinition) {
@@ -41,6 +54,7 @@ class TypeNames(
     /**
      * Тип, у которого искать член по записи из кода: имя типа, глобальное свойство («ФоновыеЗадания» → МенеджерФоновыхЗаданий)
      * или объект конфигурации через менеджер («Справочники.Номенклатура» → СправочникМенеджер.<Имя справочника>).
+     * По записи «Справочник.Номенклатура» возвращаются менеджер, объект и ссылка.
      */
     fun owners(name: String): List<PlatformTypeDefinition> =
         candidates(name)
@@ -50,7 +64,7 @@ class TypeNames(
     private fun managed(name: String): List<PlatformTypeDefinition> {
         val parts = name.split('.')
         if (parts.size != 2 || parts[1].isBlank() || ' ' in name) return emptyList()
-        return managers[parts[0].lowercase()]?.let { candidates(it + "Менеджер") }.orEmpty()
+        return kinds[parts[0].lowercase()].orEmpty()
     }
 
     /**
@@ -82,7 +96,7 @@ class TypeNames(
                 "РегистрыБухгалтерии" to "РегистрБухгалтерии", "РегистрыРасчета" to "РегистрРасчета", "БизнесПроцессы" to "БизнесПроцесс",
                 "Задачи" to "Задача", "Последовательности" to "Последовательность", "КритерииОтбора" to "КритерийОтбора",
                 "ХранилищаНастроек" to "ХранилищеНастроек",
-            ).mapKeys { it.key.lowercase() }
+            )
 
         val prefixes = listOf(
             "", "БизнесПроцесс", "ВнешнийОтчет", "ВнешняяОбработка", "Документ",

@@ -14,6 +14,7 @@ import ru.alkoleft.context.business.entities.PlatformTypeDefinition
 import ru.alkoleft.context.business.entities.Signature
 import ru.alkoleft.context.business.persistent.PlatformContextRepository
 import ru.alkoleft.context.business.valueobjects.ApiType
+import ru.alkoleft.context.exceptions.AmbiguousTypeException
 import ru.alkoleft.context.exceptions.InvalidSearchQueryException
 import ru.alkoleft.context.exceptions.PlatformTypeNotFoundException
 import ru.alkoleft.context.exceptions.TypeMemberNotFoundException
@@ -73,8 +74,16 @@ class ContextSearchService(
     fun isUnknownName(query: String) = query.isNotBlank() && query.trim().none { it.isWhitespace() || it == '.' } && !repository.isKnownName(query)
 
     /** Подсказка после неудачного точного запроса: члены типов с этим именем, затем похожие имена. */
-    fun suggest(name: String): List<Definition> =
-        (repository.findMembers(name).take(5) + repository.findSimilar(name)).take(5)
+    fun suggest(name: String): List<Definition> {
+        val found = (repository.findMembers(name).take(5) + repository.findSimilar(name)).take(5)
+        if (found.isNotEmpty() || '.' !in name) return found
+        // «Запрос.Выполнить» вместо отдельных типа и члена; «Справочнки.Номенклатура» с опечаткой в первой части
+        val member = name.substringAfterLast('.')
+        return repository
+            .findOwners(name.substringBeforeLast('.'))
+            .mapNotNull { repository.findTypeMember(it, member) }
+            .ifEmpty { repository.findSimilar(name.substringBefore('.')) }
+    }
 
     fun getType(typeName: String): PlatformTypeDefinition {
         if (typeName.isBlank()) throw InvalidSearchQueryException("Имя типа не может быть пустым")
@@ -87,16 +96,21 @@ class ContextSearchService(
         return repository.findOwner(name) ?: throw PlatformTypeNotFoundException(name)
     }
 
-    /** Похожие члены типа: содержат запрос, входят в него или отличаются окончанием. */
+    /** Похожие члены типа (содержат запрос, входят в него или отличаются окончанием), иначе члены других типов с этим именем. */
     fun suggestMembers(
-        type: PlatformTypeDefinition,
+        typeName: String,
         memberName: String,
     ): List<Definition> {
         val query = memberName.lowercase()
         val stem = query.take(maxOf(4, query.length * 2 / 3))
-        return (type.methods + type.properties + type.events)
+        return repository
+            .findOwners(typeName)
+            .flatMap { type -> type.methods + type.properties + type.events }
             .filter { it.name.lowercase().let { name -> query in name || name in query || name.startsWith(stem) } }
-            .take(5)
+            .ifEmpty {
+                // «Справочники» + НайтиПоКоду: метод есть у менеджера одного справочника
+                (repository.findOwners("$typeName.Имя").mapNotNull { repository.findTypeMember(it, memberName) } + repository.findMembers(memberName)).distinct()
+            }.take(5)
     }
 
     data class FoundMember(val ownerName: String, val definition: Definition)
@@ -111,16 +125,16 @@ class ContextSearchService(
             throw InvalidSearchQueryException("Имя типа и имя элемента не могут быть пустыми")
         }
 
-        val type = repository.findOwner(typeName)
-        if (type == null) {
+        val types = repository.findOwners(typeName)
+        if (types.isEmpty()) {
             logger.warn { "findMemberByTypeAndName: type '$typeName' not found" }
             throw PlatformTypeNotFoundException(typeName)
         }
 
-        val result =
-            repository.findTypeMember(type, memberName)
-                ?: throw TypeMemberNotFoundException(memberName, typeName)
-        return FoundMember(type.name, result)
+        // Если запись означает несколько типов, выбирает имя члена: у «Справочник.Номенклатура» НайтиПоКоду есть только у менеджера
+        val found = types.mapNotNull { type -> repository.findTypeMember(type, memberName)?.let { FoundMember(type.name, it) } }
+        if (found.isEmpty()) throw TypeMemberNotFoundException(memberName, typeName)
+        return found.singleOrNull() ?: throw AmbiguousTypeException(typeName, found.map { it.ownerName })
     }
 
     fun findTypeMembers(typeName: String): List<Definition> {

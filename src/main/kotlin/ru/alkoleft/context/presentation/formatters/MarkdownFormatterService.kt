@@ -54,7 +54,9 @@ class MarkdownFormatterService : ResponseFormatterService {
             is PlatformTypeDefinition -> formatType(definition)
             is PropertyDefinition -> formatProperty(definition, ownerName)
             is MethodDefinition -> formatMethod(definition, ownerName)
-            null -> NOT_FOUND + formatSuggestions(suggestions)
+            null ->
+                NOT_FOUND +
+                    if (suggestions.isEmpty()) ". Общих модулей, БСП и объектов конфигурации в справке платформы нет." else formatSuggestions(suggestions)
         }
 
     override fun formatTypeMembers(

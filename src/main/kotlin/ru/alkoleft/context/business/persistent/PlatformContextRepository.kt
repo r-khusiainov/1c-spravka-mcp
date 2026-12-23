@@ -27,6 +27,8 @@ interface PlatformContextRepository {
 
     fun findOwner(name: String): PlatformTypeDefinition?
 
+    fun findOwners(name: String): List<PlatformTypeDefinition>
+
     fun findProperty(name: String): PropertyDefinition?
 
     fun findMethod(name: String): MethodDefinition?

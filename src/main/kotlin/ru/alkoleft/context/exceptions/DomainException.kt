@@ -25,9 +25,15 @@ class PlatformTypeNotFoundException(
 /**
  * Исключение при невалидном поисковом запросе
  */
+/** Имя подходит к нескольким типам: это подсказка, а не ошибка вызова. */
+class AmbiguousTypeException(
+    name: String,
+    variants: List<String>,
+) : DomainException("Уточните тип «$name»: ${variants.joinToString()}")
+
 class InvalidSearchQueryException(
     message: String,
-) : DomainException("Невалидный поисковый запрос: $message")
+) : DomainException("**Неверный запрос:** $message")
 
 /**
  * Исключение при ошибке загрузки контекста платформы

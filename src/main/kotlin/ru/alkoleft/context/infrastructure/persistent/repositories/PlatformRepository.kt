@@ -38,6 +38,8 @@ class PlatformRepository(
 
     override fun findOwner(name: String) = searchEngine.findOwner(name)
 
+    override fun findOwners(name: String) = searchEngine.findOwners(name)
+
     override fun findProperty(name: String) = searchEngine.findProperty(name)
 
     override fun findMethod(name: String) = searchEngine.findMethod(name)

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import ru.alkoleft.context.PlatformHelp
 import ru.alkoleft.context.business.entities.Definition
+import ru.alkoleft.context.exceptions.AmbiguousTypeException
 
 /**
  * Запросы, которые поиск обязан понимать, на настоящей справке. Ожидаемый элемент должен войти в первые [TOP].
@@ -32,6 +33,9 @@ class SearchQualityTest {
         Документы.ЗаказКлиента.СоздатьДокумент => ДокументМенеджер.СоздатьДокумент
         РегистрыСведений.КурсыВалют.СрезПоследних => РегистрСведенийМенеджер.СрезПоследних
         Константы.ВалютаУчета.Получить => КонстантаМенеджер.Получить
+        Справочник.Номенклатура.НайтиПоКоду => СправочникМенеджер.НайтиПоКоду
+        Catalogs.Items.FindByCode => СправочникМенеджер.НайтиПоКоду
+        Catalog.Items.FindByCode => СправочникМенеджер.НайтиПоКоду
         # член без типа
         Сортировать => ТаблицаЗначений.Сортировать
         УстановитьПараметр => Запрос.УстановитьПараметр
@@ -90,6 +94,31 @@ class SearchQualityTest {
         val properties = PlatformHelp.storage.properties.map { it.name }.filter { PlatformHelp.search.runCatching { getOwner("$it.Имя") }.isSuccess }
         assertTrue(properties.size == 20, "свойств ${properties.size}: $properties")
         for (name in properties) assertTrue("Менеджер.<" in PlatformHelp.search.getOwner("$name.Имя").name, name)
+    }
+
+    @Test
+    fun `member name chooses between manager, object and reference`() {
+        val owners =
+            mapOf(
+                ("Справочник.Номенклатура" to "НайтиПоКоду") to "СправочникМенеджер",
+                ("Catalog.Items" to "FindByCode") to "СправочникМенеджер",
+                ("Документ.ЗаказКлиента" to "ПередЗаписью") to "ДокументОбъект",
+                ("Документы.ЗаказКлиента" to "СоздатьДокумент") to "ДокументМенеджер",
+            )
+        for ((call, owner) in owners) {
+            assertTrue(PlatformHelp.search.findMemberByTypeAndName(call.first, call.second).ownerName.startsWith("$owner.<"), "$call")
+        }
+        // Реквизит есть и у объекта, и у ссылки: сервер просит уточнить, а не выбирает сам
+        val error = runCatching { PlatformHelp.search.findMemberByTypeAndName("Справочник.Номенклатура", "Наименование") }.exceptionOrNull()
+        assertTrue(error is AmbiguousTypeException, "$error")
+    }
+
+    @Test
+    fun `failed names lead to a hint`() {
+        fun hint(name: String) = PlatformHelp.search.suggest(name).map(::title)
+        assertTrue("Справочники" in hint("Справочнки.Номенклатура"), hint("Справочнки.Номенклатура").toString())
+        assertTrue("Запрос.Выполнить" in hint("Запрос.Выполнить"), hint("Запрос.Выполнить").toString())
+        assertTrue(title(PlatformHelp.search.suggestMembers("Справочники", "НайтиПоКоду").first()) == "СправочникМенеджер.НайтиПоКоду")
     }
 
     @Test
