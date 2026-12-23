@@ -30,6 +30,8 @@ jobs:
           --tests '*.ExitOnEndOfInputTest'
           --tests '*.TextIndexTest'
           --tests '*.MarkdownFormatterServiceTest'
+      - name: Проверка замера
+        run: cd bench && python3 -m unittest test_bench
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
