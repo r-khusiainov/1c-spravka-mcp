@@ -1,0 +1,148 @@
+[
+  {
+    "name": "getConstructors",
+    "title": "Конструкторы типа 1С",
+    "description": "Варианты «Новый Тип(...)» с описанием параметров; действующие раньше устаревших.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "typeName": {
+          "type": "string",
+          "description": "Тип: «HTTPСоединение», «ТаблицаЗначений»"
+        }
+      },
+      "required": [
+        "typeName"
+      ]
+    },
+    "annotations": {
+      "title": "Конструкторы типа 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "info",
+    "title": "Карточка справки 1С",
+    "description": "Карточка глобального метода, глобального свойства или типа (у типа — описание, конструкторы и список членов) по точному имени.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Точное имя: «СтрЗаменить», «ТаблицаЗначений», «ВидДвиженияНакопления»"
+        },
+        "type": {
+          "type": "string",
+          "description": "method, property или type; без него вид определяется сам"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "title": "Карточка справки 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "getMember",
+    "title": "Член типа 1С",
+    "description": "Полная карточка метода, свойства или события типа: сигнатура, параметры, результат, доступность, замена устаревшего. Тип можно писать как в коде: «ДокументОбъект.ЗаказКлиента», «Справочники.Номенклатура», «ФоновыеЗадания»; объект конфигурации не проверяется. Глобальные события — тип «ГлобальныйКонтекст».",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "typeName": {
+          "type": "string",
+          "description": "Тип: «ТаблицаЗначений», «СправочникСсылка», «ФормаКлиентскогоПриложения»"
+        },
+        "memberName": {
+          "type": "string",
+          "description": "Член: «Сортировать», «ПриОткрытии»"
+        }
+      },
+      "required": [
+        "typeName",
+        "memberName"
+      ]
+    },
+    "annotations": {
+      "title": "Член типа 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "getMembers",
+    "title": "Члены типа 1С",
+    "description": "Список методов, свойств и событий типа с сигнатурами. У больших типов без filter — только имена. Полные карточки нескольких членов сразу: detail=full вместе с filter.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "typeName": {
+          "type": "string",
+          "description": "Тип: «Запрос», «ТаблицаФормы», «ГлобальныйКонтекст»"
+        },
+        "filter": {
+          "type": "string",
+          "description": "Часть имени члена: «Строк», «При»"
+        },
+        "detail": {
+          "type": "string",
+          "description": "brief (по умолчанию) или full"
+        }
+      },
+      "required": [
+        "typeName"
+      ]
+    },
+    "annotations": {
+      "title": "Члены типа 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search",
+    "title": "Поиск в справке 1С",
+    "description": "Поиск в справке платформы 1С:Предприятие (синтакс-помощник), когда точное имя неизвестно. Принимает имя, «Тип Член», «Тип.Член», английское имя или описание словами. Ответ — строка на элемент с сигнатурой.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Что искать: «СтрЗаменить», «Запрос Выполнить», «заменить подстроку»"
+        },
+        "type": {
+          "type": "string",
+          "description": "method, property или type; по умолчанию всё"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Сколько результатов, 1–50; по умолчанию 5"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "title": "Поиск в справке 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

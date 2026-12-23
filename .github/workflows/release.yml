@@ -19,8 +19,13 @@ jobs:
           java-version: '17'
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: ./gradlew bootJar --no-daemon
-      - name: Черновик выпуска с JAR
+      - name: Расширение Claude Desktop
+        run: bash extension/build.sh "$(ls build/libs/1c-spravka-mcp-*.jar)" "${GITHUB_REF_NAME#v}"
+      - name: Черновик выпуска
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/libs/1c-spravka-mcp-*.jar --draft --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/libs/1c-spravka-mcp-*.jar extension/1c-spravka-mcp-*.mcpb --draft --generate-notes

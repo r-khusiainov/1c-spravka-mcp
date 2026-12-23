@@ -27,9 +27,19 @@ jobs:
           ./gradlew bootJar testClasses test --no-daemon
           --tests '*.parsers.*'
           --tests '*.StdioTransportRetryTest'
+          --tests '*.ExitOnEndOfInputTest'
           --tests '*.TextIndexTest'
           --tests '*.MarkdownFormatterServiceTest'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Расширение Claude Desktop
+        run: |
+          (cd extension && node --test)
+          bash extension/build.sh "$(ls build/libs/1c-spravka-mcp-*.jar)"
       - uses: actions/upload-artifact@v4
         with:
           name: 1c-spravka-mcp
-          path: build/libs/1c-spravka-mcp-*.jar
+          path: |
+            build/libs/1c-spravka-mcp-*.jar
+            extension/1c-spravka-mcp-*.mcpb

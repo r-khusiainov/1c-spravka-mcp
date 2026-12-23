@@ -12,6 +12,7 @@ import kotlinx.cli.ArgType
 import kotlinx.cli.default
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
+import ru.alkoleft.context.infrastructure.configuration.ExitOnEndOfInput
 
 @SpringBootApplication
 class McpServerApplication
@@ -62,7 +63,9 @@ fun main(args: Array<String>) {
         System.setProperty("logging.level.root", "DEBUG")
     }
 
-    if (mode != "stdio") {
+    if (mode == "stdio") {
+        System.setIn(ExitOnEndOfInput(System.`in`))
+    } else {
         System.setProperty("server.address", host)
         port?.let { System.setProperty("server.port", it.toString()) }
     }

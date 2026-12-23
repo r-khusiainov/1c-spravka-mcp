@@ -1,0 +1,14 @@
+{
+  "name": "1c-spravka-mcp-extension",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "esbuild": "^0.28.2"
+  }
+}
