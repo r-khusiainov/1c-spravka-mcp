@@ -36,6 +36,9 @@ class SearchQualityTest {
         Справочник.Номенклатура.НайтиПоКоду => СправочникМенеджер.НайтиПоКоду
         Catalogs.Items.FindByCode => СправочникМенеджер.НайтиПоКоду
         Catalog.Items.FindByCode => СправочникМенеджер.НайтиПоКоду
+        # значение перечисления и сокращение
+        HS256 => АлгоритмПодписиТокенаДоступа.HS256
+        JWT => ТокенДоступа
         # член без типа
         Сортировать => ТаблицаЗначений.Сортировать
         УстановитьПараметр => Запрос.УстановитьПараметр
@@ -119,6 +122,8 @@ class SearchQualityTest {
         assertTrue("Справочники" in hint("Справочнки.Номенклатура"), hint("Справочнки.Номенклатура").toString())
         assertTrue("Запрос.Выполнить" in hint("Запрос.Выполнить"), hint("Запрос.Выполнить").toString())
         assertTrue(title(PlatformHelp.search.suggestMembers("Справочники", "НайтиПоКоду").first()) == "СправочникМенеджер.НайтиПоКоду")
+        assertTrue(title(PlatformHelp.search.suggestMembers("ПолеФормы", "ПодсказкаВвода").first()) == "Расширение поля формы для поля ввода.ПодсказкаВвода")
+        assertTrue(PlatformHelp.search.findInExtensions("ТаблицаЗначений", "Строк").isEmpty())
     }
 
     @Test

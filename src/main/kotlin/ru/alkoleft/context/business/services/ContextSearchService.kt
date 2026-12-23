@@ -101,6 +101,7 @@ class ContextSearchService(
         typeName: String,
         memberName: String,
     ): List<Definition> {
+        findInExtensions(typeName, memberName).filter { it.name.equals(memberName, ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { return it }
         val query = memberName.lowercase()
         val stem = query.take(maxOf(4, query.length * 2 / 3))
         return repository
@@ -111,6 +112,23 @@ class ContextSearchService(
                 // «Справочники» + НайтиПоКоду: метод есть у менеджера одного справочника
                 (repository.findOwners("$typeName.Имя").mapNotNull { repository.findTypeMember(it, memberName) } + repository.findMembers(memberName)).distinct()
             }.take(5)
+    }
+
+    /** Члены типов-расширений, в имени которых есть [part]: ПодсказкаВвода описана не у ПолеФормы, а у «Расширение поля формы для поля ввода». */
+    fun findInExtensions(
+        typeName: String,
+        part: String?,
+    ): List<Definition> {
+        val query = part?.trim()?.lowercase().orEmpty()
+        if (query.isEmpty()) return emptyList()
+        return repository
+            .findOwners(typeName)
+            .flatMap { repository.findExtensions(it) }
+            // Поле ввода — самый частый вид поля
+            .sortedBy { if (it.name.endsWith(" для поля ввода")) 0 else 1 }
+            .flatMap { type -> (type.properties + type.methods + type.events).filter { query in it.name.lowercase() } }
+            .sortedBy { if (it.name.equals(query, ignoreCase = true)) 0 else 1 }
+            .take(5)
     }
 
     data class FoundMember(val ownerName: String, val definition: Definition)

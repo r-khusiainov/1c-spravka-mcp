@@ -37,7 +37,7 @@ class MarkdownFormatterService : ResponseFormatterService {
     ): String {
         if (result.isEmpty()) return "$NOT_FOUND. Попробуйте другие слова или имя типа; отсутствие в поиске не значит, что элемента нет в справке."
         // Единственный метод или свойство — сразу карточка; у типа и перечисления она может быть огромной
-        result.singleOrNull()?.takeIf { it !is PlatformTypeDefinition }?.let { return formatMember(it, it.ownerName()) }
+        result.singleOrNull()?.takeIf { it !is PlatformTypeDefinition }?.let { return formatCard(it, it.ownerName()) }
         return buildString {
             result.forEach { appendLine(formatLine(it)) }
             append("Подробно: getMember(тип, член), info(имя).")
@@ -59,17 +59,84 @@ class MarkdownFormatterService : ResponseFormatterService {
                     if (suggestions.isEmpty()) ". Общих модулей, БСП и объектов конфигурации в справке платформы нет." else formatSuggestions(suggestions)
         }
 
+    override fun formatCard(
+        definition: Definition,
+        ownerName: String?,
+        find: String?,
+    ): String {
+        val card = formatMember(definition, ownerName)
+        val query = find?.trim().orEmpty()
+        if (query.isNotEmpty()) return linesWith(card, query)
+        if (definition is PlatformTypeDefinition || card.length <= CARD_LIMIT) return card
+        val short = formatMember(definition.clipped(), ownerName)
+        if (short.length > card.length / 2) return card // много небольших текстов: сокращение почти ничего не даёт
+        return short +
+            "\nКарточка сокращена (полная — ${card.length} знаков). Строки со словом из пропущенного: тот же запрос с find."
+    }
+
+    /** Заголовок карточки и строки с [query]; за найденной строкой идут вложенные в неё. */
+    private fun linesWith(
+        card: String,
+        query: String,
+    ): String {
+        val lines = card.lines().filter { it.isNotBlank() }
+        val result = StringBuilder(lines.first())
+        var depth = -1
+        var found = 0
+        for (line in lines.drop(1)) {
+            val indent = line.length - line.trimStart().length
+            val matches = line.contains(query, ignoreCase = true)
+            if (!matches && (depth < 0 || indent <= depth)) {
+                depth = -1
+                continue
+            }
+            if (matches) {
+                found++
+                if (depth < 0) depth = indent
+            }
+            if (result.length + line.length > FIND_LIMIT) return result.append("\nПоказаны не все совпадения, уточните find.").toString()
+            result.append('\n').append(brief(line, CLIP_LIMIT, wholeLine = true))
+        }
+        return if (found == 0) "$result\n❌ В карточке нет строк с «$query»." else result.toString()
+    }
+
+    private fun Definition.clipped(): Definition =
+        when (this) {
+            is MethodDefinition ->
+                copy(
+                    description = clip(description),
+                    returnDescription = clip(returnDescription),
+                    note = clip(note),
+                    signature = signature.map { s -> s.copy(description = clip(s.description), parameters = s.parameters.map { it.copy(description = clip(it.description)) }) },
+                )
+            is PropertyDefinition -> copy(description = clip(description), note = clip(note))
+            is PlatformTypeDefinition -> this
+        }
+
+    /** Начало текста целыми строками и число пропущенных строк. */
+    private fun clip(text: String): String {
+        if (text.length <= CLIP_LIMIT) return text
+        val lines = text.trim().lines()
+        var size = 0
+        val kept = lines.takeWhile { line -> (size == 0 || size + line.length <= CLIP_LIMIT).also { size += line.length + 1 } }
+        val start = kept.joinToString("\n").let { if (it.length > CLIP_LIMIT) brief(it, CLIP_LIMIT, wholeLine = true) else it.trimEnd() }
+        val skipped = lines.drop(kept.size).count { it.isNotBlank() }
+        return if (skipped == 0) start else "$start\n…ещё строк: $skipped"
+    }
+
     override fun formatTypeMembers(
         type: PlatformTypeDefinition,
         filter: String?,
         full: Boolean,
+        extensions: List<Definition>,
     ): String {
         val all = type.methods + type.properties + type.events
         if (all.isEmpty()) return "Тип «${type.name}» есть в справке, но членов у него не описано."
         val query = filter?.trim()?.lowercase().orEmpty()
         val members = if (query.isEmpty()) all else all.filter { query in it.name.lowercase() || query in it.englishName().lowercase() }
-        if (members.isEmpty()) return "❌ У типа «${type.name}» нет членов с «$filter» в имени (всего членов: ${all.size})."
-        return if (full) formatFull(type, members) else "${type.name}: " + formatList(type, members)
+        val more = if (extensions.isEmpty()) "" else extensions.joinToString("\n", "\nВ расширениях по виду элемента:\n") { formatLine(it) }
+        if (members.isEmpty()) return "❌ У типа «${type.name}» нет членов с «$filter» в имени (всего членов: ${all.size})." + more
+        return (if (full) formatFull(type, members) else "${type.name}: " + formatList(type, members)) + more
     }
 
     override fun formatConstructors(
@@ -168,7 +235,7 @@ class MarkdownFormatterService : ResponseFormatterService {
     ): String {
         val cards = StringBuilder()
         members.forEachIndexed { i, member ->
-            val card = formatMember(member, type.name)
+            val card = formatCard(member, type.name)
             if (i > 0 && cards.length + card.length > FULL_LIMIT) {
                 cards.append("Показано $i из ${members.size}. Остальные: " + members.drop(i).joinToString(", ") { it.name } + ". Сузьте filter.")
                 return cards.toString()
@@ -310,13 +377,23 @@ class MarkdownFormatterService : ResponseFormatterService {
         /** Предел ответа с полными карточками, знаков (меньше порога Claude Code в 10 тысяч токенов). */
         private const val FULL_LIMIT = 24_000
 
-        /** Первая фраза описания, не длиннее [limit]. */
+        /** С какой длины карточка метода или свойства сокращается, знаков: описание форматной строки (15 тысяч) отдаётся целиком. */
+        private const val CARD_LIMIT = 16_000
+
+        /** Предел ответа с find, знаков. */
+        private const val FIND_LIMIT = 8_000
+
+        /** Сколько оставлять от одного текста сокращаемой карточки, знаков. */
+        private const val CLIP_LIMIT = 2_000
+
+        /** Первая фраза описания, не длиннее [limit]; при [wholeLine] — весь текст до предела. */
         internal fun brief(
             text: String,
             limit: Int,
+            wholeLine: Boolean = false,
         ): String {
-            val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            val sentence = line.split(Regex("(?<=[.!?])\\s+(?=[А-ЯЁA-Z])"), limit = 2).first()
+            val line = if (wholeLine) text.trimEnd() else text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val sentence = if (wholeLine) line else line.split(Regex("(?<=[.!?])\\s+(?=[А-ЯЁA-Z])"), limit = 2).first()
             if (sentence.length <= limit) return sentence
             return sentence.take(limit).substringBeforeLast(' ') + "…"
         }

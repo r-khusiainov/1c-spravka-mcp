@@ -106,7 +106,9 @@ class SimpleSearchEngine(
 
     override fun isKnownName(name: String) = initializeIfNeed { textIndex.contains(name) || typeNames.candidates(name).isNotEmpty() }
 
-    override fun findMembers(name: String) = initializeIfNeed { textIndex.exact(name, null).filter { it.owner != null } }
+    override fun findMembers(name: String) = initializeIfNeed { textIndex.exact(name, null).filter { it.owner != null }.ifEmpty { textIndex.enumValues(name) } }
+
+    override fun findExtensions(type: PlatformTypeDefinition) = initializeIfNeed { typeNames.extensions(type) }
 
     /** Глобальный элемент по английскому имени. */
     private inline fun <reified T : Definition> global(
@@ -181,6 +183,11 @@ class SimpleSearchEngine(
 
         // Точное имя (русское или английское) у глобальных элементов и у членов любых типов
         searchResults.addAll(textIndex.exact(query, type).map { SearchResult(it, if (it.owner == null) 0 else 2, 0, "exact-name") })
+
+        // Значение перечисления (HS256) — только если с таким именем больше ничего нет: «Авто» есть у десятков перечислений
+        if (searchResults.isEmpty() && (type == null || type == ApiType.PROPERTY)) {
+            searchResults.addAll(textIndex.enumValues(query).map { SearchResult(it, 2, 0, "enum-value") })
+        }
 
         // 4. Поиск по словам имени и описания; регистр исходного запроса нужен, чтобы разбить СоставноеИмя
         // К точному или префиксному совпадению одного слова посторонние элементы не добавляются.

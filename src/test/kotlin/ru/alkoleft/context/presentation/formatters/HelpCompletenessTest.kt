@@ -30,6 +30,44 @@ class HelpCompletenessTest {
         }
 
     @Test
+    fun `long cards are shortened but keep signature and every parameter`() {
+        val long = types.flatMap { type -> type.members().map { type to it } }.filter { (type, member) -> formatter.formatMember(member, type.name).length > 16_000 }
+        assertTrue(long.isNotEmpty())
+        check(long.asSequence()) { (type, member) ->
+            val card = formatter.formatCard(member, type.name)
+            val lost = (member as? MethodDefinition)?.signature.orEmpty().flatMap { it.parameters }.filterNot { "- ${it.name}" in card }
+            when {
+                lost.isNotEmpty() -> "${type.name}.${member.name}: нет параметров ${lost.map { it.name }}"
+                card.length > LIST_LIMIT -> "${type.name}.${member.name}: ${card.length} знаков"
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun `find returns only matching lines of a long card`() {
+        val method = PlatformHelp.storage.methods.first { it.name == "ВыгрузитьЖурналРегистрации" }
+        val found = formatter.formatCard(method, find = "МаксимальноеКоличество?")
+        assertTrue("- МаксимальноеКоличество?" in found && found.length < 2_000, found)
+        assertTrue("нет строк" in formatter.formatCard(method, find = "такого текста нет"))
+    }
+
+    @Test
+    fun `enumerations have values`() {
+        for ((type, value) in mapOf("СпособSMTPАутентификации" to "Login", "АлгоритмПодписиТокенаДоступа" to "HS256", "ВидДвиженияНакопления" to "Приход")) {
+            assertTrue(types.first { it.name == type }.properties.any { it.name == value }, "$type.$value")
+        }
+        val empty = types.filter { it.isEnum && it.properties.isEmpty() }.map { it.name }
+        assertTrue(empty.size <= 3, "перечисления без значений: $empty")
+    }
+
+    @Test
+    fun `replacement with the same name points to its owner`() {
+        val method = PlatformHelp.storage.methods.first { it.name == "ПодробноеПредставлениеОшибки" }
+        assertTrue("`ОбработкаОшибок.ПодробноеПредставлениеОшибки`" in formatter.formatMember(method))
+    }
+
+    @Test
     fun `constructor cards keep every text of the help`() =
         check(types.asSequence().filter { it.constructors.isNotEmpty() }) { type ->
             missing(formatter.formatConstructors(type.constructors, type.name), type.constructors.flatMap { texts(it) + it.name + it.note + texts(it.status) }, type.name)

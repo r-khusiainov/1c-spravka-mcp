@@ -57,6 +57,21 @@ class PlatformContextStorage(
         }
     }
 
+    /**
+     * «Рекомендуется использовать: ПодробноеПредставлениеОшибки» у одноимённого глобального метода означает метод другого объекта:
+     * замена дополняется владельцем — «ОбработкаОшибок.ПодробноеПредставлениеОшибки».
+     */
+    private fun nameReplacementOwners() {
+        fun String.full(own: String): String {
+            if (!equals(own, ignoreCase = true)) return this
+            val owners = types.filter { type -> type.name != GLOBAL_CONTEXT_TYPE && type.methods.any { it.name.equals(own, ignoreCase = true) && !it.status.isDeprecated } }
+            val owner = owners.singleOrNull() ?: return this
+            return "${properties.firstOrNull { it.propertyType == owner.name }?.name ?: owner.name}.$this"
+        }
+        methods = methods.map { method -> method.copy(status = method.status.copy(replacements = method.status.replacements.map { it.full(method.name) })) }
+        types = types.map { if (it.name == GLOBAL_CONTEXT_TYPE) it.copy(methods = methods) else it }
+    }
+
     private fun loadPlatformContext() {
         if (indexInitialized.get()) {
             logger.debug { "Контекст уже инициализирован (loadPlatformContext)" }
@@ -85,6 +100,7 @@ class PlatformContextStorage(
             val renamedCount = types.count { it.description.contains(RENAMED_TYPE_NOTE) }
             logger.info { "Одноимённых типов переименовано: $renamedCount" }
         }
+        nameReplacementOwners()
         logger.info { "Загружено: методы=${methods.size}, свойства=${properties.size}, типы=${types.size}" }
         indexInitialized.set(true)
     }

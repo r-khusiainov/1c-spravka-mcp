@@ -52,6 +52,12 @@ class TextIndex(
         }
 
     private val byName = HashMap<String, MutableList<Definition>>()
+    private val enumValues =
+        types
+            .filter { it.isEnum }
+            .flatMap { it.properties }
+            .flatMap { value -> setOf(value.name.lowercase(), value.nameEn.lowercase()).filter { it.isNotBlank() }.map { it to value } }
+            .groupBy({ it.first }, { it.second })
     private val postings = HashMap<String, IntArray>()
     private val weights = HashMap<String, FloatArray>()
 
@@ -84,13 +90,16 @@ class TextIndex(
             .filter { it.matches(type) }
             .sortedWith(compareBy({ if (it.owner == null) 0 else 1 }, { if (it.apiStatus.isThickClientOnly) 1 else 0 }, { popularity(it) }))
 
+    /** Значения перечислений с точным именем. */
+    fun enumValues(name: String): List<Definition> = enumValues[name.trim().lowercase()].orEmpty()
+
     /** Поиск по словам имени и описания; в ответе — элементы, где нашлась хотя бы половина слов запроса (для одного имени — все). */
     fun text(
         query: String,
         type: ApiType?,
         limit: Int = 50,
     ): List<Definition> {
-        val words = stems(query)
+        val words = stems(ABBREVIATIONS[query.trim().lowercase()] ?: query)
         if (words.isEmpty()) return emptyList()
         val score = HashMap<Int, Float>()
         val hits = HashMap<Int, Int>()
@@ -122,7 +131,7 @@ class TextIndex(
     }
 
     /** Есть ли в справке элемент ровно с таким именем (русским или английским). */
-    fun contains(name: String) = name.trim().lowercase() in byName
+    fun contains(name: String) = name.trim().lowercase().let { it in byName || it in enumValues }
 
     /** Имена на расстоянии одной-двух правок от [name]. */
     fun similar(
@@ -155,6 +164,9 @@ class TextIndex(
     companion object {
         private const val GLOBAL_CONTEXT = "ГлобальныйКонтекст"
         private const val DESCRIPTION_CHARS = 300
+
+        /** Сокращения, которых в справке нет: там только полная запись. */
+        private val ABBREVIATIONS = mapOf("jwt" to "JSON Web Token")
         private val STOP_WORDS =
             setOf("в", "во", "и", "или", "на", "по", "из", "с", "со", "к", "ко", "от", "до", "для", "о", "об", "у", "за", "при", "как", "не", "что", "это", "the", "a", "of", "in", "to", "for")
         private val SPLIT = Regex("(?<=[а-яёa-z0-9])(?=[А-ЯЁA-Z])|(?<=[A-Z])(?=[А-ЯЁ])|(?<=[А-ЯЁ])(?=[A-Z])|[^\\p{L}\\p{N}]+")

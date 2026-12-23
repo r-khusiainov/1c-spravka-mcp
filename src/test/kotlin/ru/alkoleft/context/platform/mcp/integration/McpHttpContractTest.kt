@@ -38,8 +38,8 @@ class McpHttpContractTest {
         val contract =
             mapOf(
                 "search" to (listOf("query") to listOf("type", "limit")),
-                "info" to (listOf("name") to listOf("type")),
-                "getMember" to (listOf("typeName", "memberName") to emptyList()),
+                "info" to (listOf("name") to listOf("type", "find")),
+                "getMember" to (listOf("typeName", "memberName") to listOf("find")),
                 "getMembers" to (listOf("typeName") to listOf("filter", "detail")),
                 "getConstructors" to (listOf("typeName") to emptyList()),
             )

@@ -88,7 +88,7 @@ def claude_session(program, task, with_help, options):
     return {
         "ответ": result.get("result", ""), "модель": init.get("model", model), "вызовы": calls, "секунд": round(time.time() - started, 1),
         "вход": sum(usage.get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")),
-        "выход": usage.get("output_tokens", 0), "цена": result.get("total_cost_usd", 0),
+        "из кэша": usage.get("cache_read_input_tokens", 0), "выход": usage.get("output_tokens", 0), "цена": result.get("total_cost_usd", 0),
     }
 
 
@@ -114,6 +114,18 @@ sleep_tool = false
 """
 
 
+CODEX_OWN = {"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"}
+
+
+def codex_model(home):
+    """Модель по умолчанию: Codex не сообщает её в событиях, но хранит список моделей по порядку предпочтения."""
+    try:
+        models = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))["models"]
+        return min((m for m in models if m.get("visibility") == "list"), key=lambda m: m["priority"])["slug"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def codex_home(options):
     """Отдельная папка настроек Codex: вход выполняется в неё один раз, рабочие настройки не затрагиваются."""
     home = Path(options.codex_home).resolve()
@@ -126,33 +138,41 @@ def codex_home(options):
     return home
 
 
-def codex_session(program, task, with_help, options):
-    command = [program, "exec", "--json", "--ephemeral", "--ignore-rules", "--skip-git-repo-check"]
-    command += (["--model", options.model] if options.model else []) + (["--profile", "spravka"] if with_help else []) + ["-"]
-    environment = {**os.environ, "CODEX_HOME": str(Path(options.codex_home).resolve())}
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        started = time.time()
-        done = subprocess.run(command, input=prompt(task), capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=folder, env=environment, timeout=options.timeout)
-    events = list(events_of(done.stdout))
+def codex_result(events, stderr):
     items = [e["item"] for e in events if e.get("type") == "item.completed"]
     messages = [item["text"] for item in items if item.get("type") == "agent_message"]
     finished = next((e for e in events if e.get("type") == "turn.completed"), None)
     if finished is None or not messages:
         reasons = [str(e.get("message") or e.get("error")) for e in events if e.get("type") in ("error", "turn.failed")]
-        raise RuntimeError("; ".join(reasons)[-800:] or done.stderr.strip()[-800:] or "codex не вернул результат")
+        raise RuntimeError("; ".join(reasons)[-800:] or stderr.strip()[-800:] or "codex не вернул результат")
     foreign = {item.get("type") for item in items} & {"command_execution", "file_change", "web_search"}
     calls = [item for item in items if item.get("type") == "mcp_tool_call"]
-    foreign |= {item["server"] for item in calls if item.get("server") != "help"}
+    # Просмотр списка подключений встроен в сам Codex: без подключений он пуст и подсказкой не служит
+    foreign |= {f"{item.get('server')}.{item.get('tool')}" for item in calls
+                if item.get("server") != "help" and not (item.get("server") == "codex" and item.get("tool") in CODEX_OWN)}
+    calls = [item for item in calls if item.get("server") == "help"]
     if foreign:
         raise RuntimeError(f"сеанс не чистый, агент пользовался посторонними средствами: {', '.join(sorted(foreign))}")
     if calls and all(item.get("status") == "failed" for item in calls):
         raise RuntimeError(f"обращения к справке не выполнены: {calls[0].get('error')}")
     usage = finished.get("usage", {})
     return {
-        "ответ": messages[-1], "модель": f"Codex, {options.model or 'модель по умолчанию'}, {options.effort}",
-        "вызовы": [item["tool"] + json.dumps(item.get("arguments", {}), ensure_ascii=False) for item in calls],
-        "секунд": round(time.time() - started, 1), "вход": usage.get("input_tokens", 0), "выход": usage.get("output_tokens", 0), "цена": None,
+        "ответ": messages[-1], "вызовы": [item["tool"] + json.dumps(item.get("arguments", {}), ensure_ascii=False) for item in calls],
+        "вход": usage.get("input_tokens", 0), "из кэша": usage.get("cached_input_tokens", 0), "выход": usage.get("output_tokens", 0), "цена": None,
     }
+
+
+def codex_session(program, task, with_help, options):
+    command = [program, "exec", "--json", "--ephemeral", "--ignore-rules", "--skip-git-repo-check"]
+    command += (["--model", options.model] if options.model else []) + (["--profile", "spravka"] if with_help else []) + ["-"]
+    home = Path(options.codex_home).resolve()
+    environment = {**os.environ, "CODEX_HOME": str(home)}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        started = time.time()
+        done = subprocess.run(command, input=prompt(task), capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=folder, env=environment, timeout=options.timeout)
+    events = list(events_of(done.stdout))
+    model = options.model or codex_model(home) or "модель по умолчанию"
+    return {**codex_result(events, done.stderr), "модель": f"Codex, {model}, {options.effort}", "секунд": round(time.time() - started, 1)}
 
 
 def run(options, checker):
@@ -225,6 +245,7 @@ def report(options, checker):
         def middle(mode, field):
             return statistics.median(d[field] if field != "вызовы" else len(d[field]) for _, d, _ in rows[mode])
 
+        cached = {mode: [d["из кэша"] for _, d, _ in rows[mode] if "из кэша" in d] for mode in rows}  # в старых результатах этого нет
         measures = [
             (f"Сеансов без ошибок в API, из {total}", lambda m: count(m, lambda r: r[2]["без ошибок"])),
             (f"Задача решена, из {total}", lambda m: count(m, lambda r: r[2]["решено"])),
@@ -236,12 +257,15 @@ def report(options, checker):
             ("Обращений к справке, медиана", lambda m: middle(m, "вызовы")),
             ("Время, с, медиана", lambda m: middle(m, "секунд")),
             ("Входные токены, медиана", lambda m: int(middle(m, "вход"))),
+            ("из них из кэша", lambda m: int(statistics.median(cached[m])) if cached[m] else "—"),
             ("Выходные токены, медиана", lambda m: int(middle(m, "выход"))),
             ("Цена по тарифу API, $, всего", lambda m: round(sum(d["цена"] or 0 for _, d, _ in rows[m]), 2) if any(d["цена"] for _, d, _ in rows[m]) else "—"),
         ]
-        model = rows["без справки"][0][1]["модель"] if total else folder.name
+        model = max((d["модель"] for r in rows.values() for _, d, _ in r), key=lambda name: "по умолчанию" not in name) if total else folder.name
         lines += [f"## {model}", "", "| | " + " | ".join(MODES) + " |", "|---|" + "---:|" * len(MODES)]
         lines += [f"| {title} | " + " | ".join(str(value(mode)) for mode in MODES) + " |" for title, value in measures] if total else []
+        everything = {mode: len(list((folder / mode).glob("*.json"))) for mode in MODES}
+        lines += ["", "Сравниваются только пары: задача и повтор есть в обоих режимах. Всего сеансов: " + ", ".join(f"{mode} — {n}" for mode, n in everything.items()) + "."]
         lines += ["", "Задачи, решено сеансов:", "", "| Задача | " + " | ".join(MODES) + " |", "|---|" + "---:|" * len(MODES)]
         for task in TASKS:
             if any(row[0] == task["имя"] for row in rows["без справки"]):

@@ -322,7 +322,7 @@ class Run:
             if len(given) >= low and (high < 0 or len(given) <= high) and all(i < len(given) and given[i] for i in required):
                 return
         expected = " или ".join(sorted({f"{low}–{'…' if high < 0 else high}" if low != high else str(low) for low, high, _ in forms}))
-        self.issue("параметры", f"{path}: передано {sum(given)} из {len(given)}, в справке {expected}")
+        self.issue("параметры", f"{path}: передано {sum(given)}, в справке {expected}")
 
     def available(self, path, places):
         words = {"клиент": "тонкий клиент", "сервер": "сервер"}[self.context]

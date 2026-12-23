@@ -552,7 +552,7 @@ class ExampleBlockHandler : BaseBlockHandler<String>() {
  *
  * @return Список связанных объектов с названием и ссылкой
  */
-class RelatedObjectsBlockHandler : BaseBlockHandler<List<RelatedObject>>() {
+open class RelatedObjectsBlockHandler : BaseBlockHandler<List<RelatedObject>>() {
     private val relatedObjects = mutableListOf<RelatedObject>()
     private var linkText = StringBuilder()
     private var href: String? = ""
@@ -600,6 +600,9 @@ class RelatedObjectsBlockHandler : BaseBlockHandler<List<RelatedObject>>() {
         href = null
     }
 }
+
+/** Блок «Значения» на странице перечисления: ссылки вида «Имя (Name)». */
+class EnumValuesBlockHandler : RelatedObjectsBlockHandler()
 
 /**
  * Обработчик блока флага "только чтение".

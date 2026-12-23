@@ -37,6 +37,10 @@
         "type": {
           "type": "string",
           "description": "method, property или type; без него вид определяется сам"
+        },
+        "find": {
+          "type": "string",
+          "description": "Только строки карточки с этим текстом — для длинных карточек"
         }
       },
       "required": [
@@ -65,6 +69,10 @@
         "memberName": {
           "type": "string",
           "description": "Член: «Сортировать», «ПриОткрытии»"
+        },
+        "find": {
+          "type": "string",
+          "description": "Только строки карточки с этим текстом — для длинных карточек"
         }
       },
       "required": [

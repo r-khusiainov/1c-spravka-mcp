@@ -14,6 +14,7 @@ import ru.alkoleft.context.infrastructure.hbk.models.RelatedObject
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.AvailabilityBlockHandler
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.BlockHandler
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.DescriptionBlockHandler
+import ru.alkoleft.context.infrastructure.hbk.parsers.core.EnumValuesBlockHandler
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.ExampleBlockHandler
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.NameBlockHandler
 import ru.alkoleft.context.infrastructure.hbk.parsers.core.PageParser
@@ -49,8 +50,10 @@ class EnumPageParseHandler : PageProxyHandler<EnumInfo>() {
     private var example: String? = null
     private var status = ApiStatus()
     private var availability: String? = null
+    private var listedValues: List<Pair<String, String>> = emptyList()
 
     override fun clean() {
+        listedValues = emptyList()
         nameRu = ""
         nameEn = ""
         description = ""
@@ -66,7 +69,8 @@ class EnumPageParseHandler : PageProxyHandler<EnumInfo>() {
             "См. также:" -> RelatedObjectsBlockHandler()
             "Пример:" -> ExampleBlockHandler() // Placeholder, can be a specific handler
             "Доступность:" -> AvailabilityBlockHandler()
-            // "Значения", "Использование в версии:", "Свойства:" и прочие блоки не нужны
+            "Значения", "Значения:" -> EnumValuesBlockHandler()
+            // "Использование в версии:", "Свойства:" и прочие блоки не нужны
             else -> null
         }
 
@@ -80,6 +84,8 @@ class EnumPageParseHandler : PageProxyHandler<EnumInfo>() {
                 }
 
             is DescriptionBlockHandler -> description = handler.getResult()
+            is EnumValuesBlockHandler ->
+                listedValues = handler.getResult().mapNotNull { VALUE.matchEntire(it.name.trim())?.destructured?.let { (ru, en) -> ru to en } }
             is RelatedObjectsBlockHandler -> relatedObjects = handler.getResult()
             is ExampleBlockHandler -> example = handler.getResult()
             is AvailabilityBlockHandler -> availability = handler.getResult().ifBlank { null }
@@ -95,7 +101,12 @@ class EnumPageParseHandler : PageProxyHandler<EnumInfo>() {
             relatedObjects = relatedObjects,
             example = example,
             status = status.copy(availability = availability),
+            listedValues = listedValues,
         )
+
+    private companion object {
+        val VALUE = Regex("([\\p{L}\\p{N}_]+)\\s*\\(([\\p{L}\\p{N}_]+)\\)")
+    }
 }
 
 /**

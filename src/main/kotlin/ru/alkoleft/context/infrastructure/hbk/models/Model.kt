@@ -98,6 +98,8 @@ data class EnumInfo(
     var example: String?,
     val status: ApiStatus = ApiStatus(),
     val tocName: String? = null,
+    /** Имена из раздела «Значения»: русское и английское. */
+    val listedValues: List<Pair<String, String>> = emptyList(),
 )
 
 /**

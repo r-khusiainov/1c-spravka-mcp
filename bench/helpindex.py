@@ -111,6 +111,12 @@ def build(path):
                 "element": types_after("Тип:" + body["Элементы коллекции"].split("<br>")[0]) if "Элементы коллекции" in body else None,
                 "where": text(body.get("Доступность", "")).split(".")[0].lower(),
             }
+            # У части перечислений ссылки на значения есть, а самих страниц в справке нет
+            for value in re.split(r"<br>|</p>|</li>|\n", body.get("Значения", "")):
+                ru, en = names(value)
+                if en and re.fullmatch(r"\w+", ru):
+                    item = {"name": ru, "kind": "p", "args": [], "types": None, "where": "", "old": False}
+                    types[key]["members"].update({ru.lower(): item, en.lower(): item})
     types["objects/Global context"] = {"name": "ГлобальныйКонтекст", "en": "", "enum": False, "members": {}, "ctors": [], "element": None, "where": ""}
     for owner, kind, page in members:
         if owner not in types:

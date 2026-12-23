@@ -10,6 +10,7 @@ package ru.alkoleft.context.infrastructure.hbk
 import io.github.oshai.kotlinlogging.KotlinLogging
 import ru.alkoleft.context.infrastructure.hbk.models.ConstructorInfo
 import ru.alkoleft.context.infrastructure.hbk.models.EnumInfo
+import ru.alkoleft.context.infrastructure.hbk.models.EnumValueInfo
 import ru.alkoleft.context.infrastructure.hbk.models.MethodInfo
 import ru.alkoleft.context.infrastructure.hbk.models.ObjectInfo
 import ru.alkoleft.context.infrastructure.hbk.models.Page
@@ -61,11 +62,18 @@ class PagesVisitor(
     fun visitEnumPage(page: Page): EnumInfo {
         val values =
             page.children
+                // У части перечислений (АлгоритмПодписиТокенаДоступа) значения лежат уровнем ниже, в разделе «Свойства»
+                .flatMap { if (it.htmlPath.contains("/properties/")) listOf(it) else it.children }
                 .filter { it.htmlPath.contains("/properties/") }
                 .map { parser.parseEnumValuePage(it) }
         return parser
             .parseEnumPage(page)
-            .apply { this.values.addAll(values) }
+            .apply {
+                this.values.addAll(values)
+                // У некоторых перечислений (СпособSMTPАутентификации) значения названы на странице, но своих страниц не имеют
+                val known = values.map { it.nameRu.lowercase() }.toSet()
+                listedValues.filter { (ru, _) -> ru.lowercase() !in known }.forEach { (ru, en) -> this.values.add(EnumValueInfo(ru, en, "", null)) }
+            }
             .copy(tocName = page.title.ru.ifBlank { null })
     }
 

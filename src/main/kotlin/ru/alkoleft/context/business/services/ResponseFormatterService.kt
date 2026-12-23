@@ -31,13 +31,25 @@ interface ResponseFormatterService {
     ): String
 
     /**
+     * Карточка для ответа агенту. У слишком длинной сокращаются отдельные тексты, сигнатура и все параметры остаются;
+     * [find] возвращает из полной карточки только строки с этим текстом.
+     */
+    fun formatCard(
+        definition: Definition,
+        ownerName: String? = null,
+        find: String? = null,
+    ): String
+
+    /**
      * Члены типа. [filter] — часть имени; [full] — полные карточки вместо списка.
      * Размер ответа ограничен: при нехватке места опускаются описания, затем сигнатуры, о чём сказано в ответе.
+     * [extensions] — подходящие члены типов-расширений (у поля формы часть свойств зависит от вида поля).
      */
     fun formatTypeMembers(
         type: PlatformTypeDefinition,
         filter: String? = null,
         full: Boolean = false,
+        extensions: List<Definition> = emptyList(),
     ): String
 
     fun formatConstructors(

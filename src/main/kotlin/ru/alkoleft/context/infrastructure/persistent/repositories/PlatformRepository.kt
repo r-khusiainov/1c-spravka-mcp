@@ -57,4 +57,6 @@ class PlatformRepository(
     override fun isKnownName(name: String) = searchEngine.isKnownName(name)
 
     override fun findMembers(name: String) = searchEngine.findMembers(name)
+
+    override fun findExtensions(type: PlatformTypeDefinition) = searchEngine.findExtensions(type)
 }

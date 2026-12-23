@@ -73,16 +73,18 @@ class PlatformContextMcpController(
         name: String?,
         @McpToolParam(required = false, description = "method, property или type; без него вид определяется сам")
         type: String?,
+        @McpToolParam(required = false, description = "Только строки карточки с этим текстом — для длинных карточек")
+        find: String?,
         request: CallToolRequest,
     ): CallToolResult =
-        call(request, listOf("name", "type"), required = 1) {
+        call(request, listOf("name", "type", "find"), required = 1) {
             name!!
             val kinds = if (searchService.getApiType(type) == null) listOf("method", "type", "property") else listOf(type!!)
             val found = kinds.mapNotNull { searchService.getInfo(name, it) }
             if (found.isEmpty()) {
                 formatter.formatMember(null, suggestions = searchService.suggest(name))
             } else {
-                found.joinToString("\n\n") { formatter.formatMember(it) }
+                found.joinToString("\n\n") { formatter.formatCard(it, find = find) }
             }
         }
 
@@ -99,9 +101,11 @@ class PlatformContextMcpController(
         typeName: String?,
         @McpToolParam(description = "Член: «Сортировать», «ПриОткрытии»")
         memberName: String?,
+        @McpToolParam(required = false, description = "Только строки карточки с этим текстом — для длинных карточек")
+        find: String?,
         request: CallToolRequest,
     ): CallToolResult =
-        call(request, listOf("typeName", "memberName"), required = 2, { e ->
+        call(request, listOf("typeName", "memberName", "find"), required = 2, { e ->
             when (e) {
                 is PlatformTypeNotFoundException -> searchService.suggest(typeName!!)
                 is TypeMemberNotFoundException -> searchService.suggestMembers(typeName!!, memberName!!)
@@ -109,7 +113,7 @@ class PlatformContextMcpController(
             }
         }) {
             val member = searchService.findMemberByTypeAndName(typeName!!, memberName!!)
-            formatter.formatMember(member.definition, member.ownerName) + StartupReference.forMember(member.ownerName, member.definition.name)
+            formatter.formatCard(member.definition, member.ownerName, find) + StartupReference.forMember(member.ownerName, member.definition.name)
         }
 
     @McpTool(
@@ -135,7 +139,7 @@ class PlatformContextMcpController(
                     null, "", "null", "brief" -> false
                     else -> throw InvalidSearchQueryException("detail — brief или full, получено «$detail»")
                 }
-            formatter.formatTypeMembers(searchService.getOwner(typeName!!), filter, full)
+            formatter.formatTypeMembers(searchService.getOwner(typeName!!), filter, full, searchService.findInExtensions(typeName, filter))
         }
 
     @McpTool(

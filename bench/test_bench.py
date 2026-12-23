@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from bsl import Checker
-from run import evaluate
+from run import codex_result, evaluate
 from tasks import TASKS
 
 
@@ -56,6 +56,23 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual([], self.issues("Процедура А(Что) Что.Угодно(1, 2, 3); КонецПроцедуры"))
 
 
+class CodexTest(unittest.TestCase):
+    def events(self, *items):
+        done = [{"type": "item.completed", "item": item} for item in (*items, {"type": "agent_message", "text": "ответ"})]
+        return [*done, {"type": "turn.completed", "usage": {"input_tokens": 10, "cached_input_tokens": 4, "output_tokens": 2}}]
+
+    def test_own_resource_list_is_not_foreign(self):
+        own = {"type": "mcp_tool_call", "server": "codex", "tool": "list_mcp_resources", "status": "completed"}
+        call = {"type": "mcp_tool_call", "server": "help", "tool": "info", "arguments": {"name": "А"}, "status": "completed"}
+        result = codex_result(self.events(own, call), "")
+        self.assertEqual((['info{"name": "А"}'], 10, 4, 2), (result["вызовы"], result["вход"], result["из кэша"], result["выход"]))
+
+    def test_foreign_tools_are_rejected(self):
+        for item in ({"type": "command_execution"}, {"type": "web_search"}, {"type": "mcp_tool_call", "server": "другой", "tool": "info"}):
+            with self.assertRaises(RuntimeError):
+                codex_result(self.events(item), "")
+
+
 @unittest.skipUnless(Path("index.json").exists(), "нет index.json")
 class SampleTest(unittest.TestCase):
     def test_samples_pass(self):
@@ -63,6 +80,10 @@ class SampleTest(unittest.TestCase):
         for task in TASKS:
             verdict = evaluate(checker, task, f"```bsl\n{task['образец']}\n```")
             self.assertTrue(verdict["решено"], f"{task['имя']}: {verdict}")
+
+    def test_values_without_pages(self):
+        code = "А = СпособSMTPАутентификации.Login;"
+        self.assertEqual([], Checker(json.loads(Path("index.json").read_text(encoding="utf-8"))).check(code, {})[0])
 
 
 if __name__ == "__main__":

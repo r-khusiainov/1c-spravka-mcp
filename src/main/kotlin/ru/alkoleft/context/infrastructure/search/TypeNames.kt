@@ -46,6 +46,12 @@ class TypeNames(
         if (list.none { it === type }) list.add(type)
     }
 
+    /** Типы «Расширение поля формы для …», «Расширение таблицы формы для …» и подобные для типа элемента формы. */
+    fun extensions(type: PlatformTypeDefinition): List<PlatformTypeDefinition> {
+        val prefix = extended[type.name] ?: return emptyList()
+        return exact.values.flatten().filter { it.name.startsWith(prefix) }
+    }
+
     fun candidates(name: String): List<PlatformTypeDefinition> {
         val key = name.lowercase()
         return exact[key] ?: aliases[key] ?: concrete(name)
@@ -86,6 +92,14 @@ class TypeNames(
     }
 
     private companion object {
+        val extended =
+            mapOf(
+                "ПолеФормы" to "Расширение поля формы для ", "ТаблицаФормы" to "Расширение таблицы формы для ",
+                "ГруппаФормы" to "Расширение группы формы для ", "ДекорацияФормы" to "Расширение декорации формы для ",
+                "ДополнениеЭлементаФормы" to "Расширение дополнения элемента формы для ",
+                "ФормаКлиентскогоПриложения" to "Расширение формы клиентского приложения для ",
+            )
+
         /** Глобальное свойство → начало имени типа менеджера одного объекта. */
         val managers =
             mapOf(

@@ -48,4 +48,7 @@ interface SearchEngine {
 
     /** Члены любых типов с точным именем [name]. */
     fun findMembers(name: String): List<Definition>
+
+    /** Типы-расширения с членами, которые зависят от вида элемента: ПолеФормы → «Расширение поля формы для …». */
+    fun findExtensions(type: PlatformTypeDefinition): List<PlatformTypeDefinition>
 }

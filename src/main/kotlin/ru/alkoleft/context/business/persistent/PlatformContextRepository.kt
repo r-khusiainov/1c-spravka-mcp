@@ -46,4 +46,7 @@ interface PlatformContextRepository {
     fun isKnownName(name: String): Boolean
 
     fun findMembers(name: String): List<Definition>
+
+    /** Типы-расширения с членами, которые зависят от вида элемента: ПолеФормы → «Расширение поля формы для …». */
+    fun findExtensions(type: PlatformTypeDefinition): List<PlatformTypeDefinition>
 }
