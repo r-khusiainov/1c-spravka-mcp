@@ -28,7 +28,7 @@ MCP-сервер, который отвечает на вопросы о пла�
 ### Claude Desktop: расширение
 
 1. Скачайте файл `1c-spravka-mcp-<версия>.mcpb` из раздела [Releases](https://github.com/r-khusiainov/1c-spravka-mcp/releases).
-2. В Claude Desktop откройте «Настройки → Расширения» и перетащите туда файл.
+2. В Claude Desktop откройте «Настройки → Расширения» и перетащите туда файл. Оно появится как «Синтакс-помощник платформы 1С».
 3. Начните новый чат.
 
 Настройки можно не заполнять: сервер уже внутри, а каталог самой новой платформы 1С найдётся сам. Если основная Java на компьютере старше 17, укажите путь к подходящей. Если справку отдаёт [общий сервер](#по-сети-один-сервер-на-команду), укажите только его адрес: Java и платформа 1С тогда не нужны.
@@ -43,7 +43,7 @@ MCP-сервер, который отвечает на вопросы о пла�
 ```json
 {
   "mcpServers": {
-    "1c-spravka": {
+    "1c-syntax-helper": {
       "command": "java",
       "args": [
         "-Dfile.encoding=UTF-8",
@@ -62,7 +62,16 @@ MCP-сервер, который отвечает на вопросы о пла�
 **Claude Code**:
 
 ```bash
-claude mcp add 1c-spravka -- java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar /opt/mcp/1c-spravka-mcp.jar --platform-path /opt/1cv8/x86_64/8.3.27.1606
+claude mcp add 1c-syntax-helper -- java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar /opt/mcp/1c-spravka-mcp.jar --platform-path /opt/1cv8/x86_64/8.3.27.1606
+```
+
+**Codex** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.1c-syntax-helper]
+command = "java"
+args = ["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-jar", 'C:\mcp\1c-spravka-mcp.jar', "--platform-path", 'C:\Program Files\1cv8\8.3.27.1606\bin']
+startup_timeout_sec = 60
 ```
 
 ### По сети: один сервер на команду
@@ -74,7 +83,7 @@ java -Dfile.encoding=UTF-8 -jar 1c-spravka-mcp.jar --mode http --host 0.0.0.0 --
 Клиент подключается по Streamable HTTP к `http://<адрес>:8080/mcp`:
 
 ```bash
-claude mcp add --transport http 1c-spravka http://<адрес>:8080/mcp
+claude mcp add --transport http 1c-syntax-helper http://<адрес>:8080/mcp
 ```
 
 Сессий нет, поэтому после перезапуска сервера клиенты продолжают работать без переподключения. Без `--host` сервер доступен только со своего компьютера. **Авторизации нет**: открывайте порт только во внутренней сети или закройте его прокси с проверкой доступа.

@@ -101,7 +101,7 @@ async function withServer(action) {
   }
 }
 
-const server = new Server({ name: MANIFEST.name, version: EXTENSION_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS.trim() });
+const server = new Server({ name: MANIFEST.name, title: MANIFEST.display_name, version: EXTENSION_VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS.trim() });
 
 // Список известен заранее: Claude Desktop не ждёт, пока сервер загрузит справку.
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
