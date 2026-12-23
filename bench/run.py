@@ -2,7 +2,7 @@
 
 python run.py run --url http://127.0.0.1:8080/mcp [--agent codex] [--model sonnet] [--repeat 3] [--only http-post,email]
 python run.py run --agent codex --jar mcp-bsl-context.jar --platform "C:\\Program Files\\1cv8\\8.3.27.1606"
-python run.py report
+python run.py report [--compare 1.0.3=results-1.0.3]
 """
 import argparse
 import json
@@ -191,6 +191,8 @@ def run(options, checker):
     for number in range(1, options.repeat + 1):
         for task in chosen:
             for mode in MODES:
+                if options.mode and mode != options.mode:
+                    continue
                 path = Path(options.results, name, mode, f"{task['имя']}-{number}.json")
                 if not path.exists():
                     todo.append((task, mode, path))
@@ -223,13 +225,17 @@ def report(options, checker):
     by_name, lines = {t["имя"]: t for t in TASKS}, []
     for folder in sorted(p for p in Path(options.results).glob("*") if p.is_dir()):
         rows = {}
-        for mode in MODES:
-            for path in sorted((folder / mode).glob("*.json")):
+        sources = {mode: folder / mode for mode in MODES}
+        for item in options.compare:  # ещё один столбец «со справкой», например другая версия сервера
+            title, _, other = item.partition("=")
+            sources[f"со справкой, {title}"] = Path(other, folder.name, "со справкой")
+        for mode, source in sources.items():
+            for path in sorted(source.glob("*.json")):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 name = path.stem.rsplit("-", 1)[0]
                 if name in by_name:
                     rows.setdefault(mode, {})[path.stem] = (name, data, evaluate(checker, by_name[name], data["ответ"]))
-        if len(rows) < 2:
+        if len(rows) < len(sources):
             continue
         # Сравниваются только сеансы, которые есть в обоих режимах
         common = set.intersection(*(set(r) for r in rows.values()))
@@ -248,6 +254,7 @@ def report(options, checker):
         cached = {mode: [d["из кэша"] for _, d, _ in rows[mode] if "из кэша" in d] for mode in rows}  # в старых результатах этого нет
         measures = [
             (f"Сеансов без ошибок в API, из {total}", lambda m: count(m, lambda r: r[2]["без ошибок"])),
+            ("Код не выдан", lambda m: count(m, lambda r: "```" not in r[1]["ответ"])),
             (f"Задача решена, из {total}", lambda m: count(m, lambda r: r[2]["решено"])),
             ("Выдуманных методов, свойств и типов", lambda m: issues(m, "выдумано")),
             ("Вызовов с неверным числом параметров", lambda m: issues(m, "параметры")),
@@ -262,19 +269,19 @@ def report(options, checker):
             ("Цена по тарифу API, $, всего", lambda m: round(sum(d["цена"] or 0 for _, d, _ in rows[m]), 2) if any(d["цена"] for _, d, _ in rows[m]) else "—"),
         ]
         model = max((d["модель"] for r in rows.values() for _, d, _ in r), key=lambda name: "по умолчанию" not in name) if total else folder.name
-        lines += [f"## {model}", "", "| | " + " | ".join(MODES) + " |", "|---|" + "---:|" * len(MODES)]
-        lines += [f"| {title} | " + " | ".join(str(value(mode)) for mode in MODES) + " |" for title, value in measures] if total else []
-        everything = {mode: len(list((folder / mode).glob("*.json"))) for mode in MODES}
-        lines += ["", "Сравниваются только пары: задача и повтор есть в обоих режимах. Всего сеансов: " + ", ".join(f"{mode} — {n}" for mode, n in everything.items()) + "."]
-        lines += ["", "Задачи, решено сеансов:", "", "| Задача | " + " | ".join(MODES) + " |", "|---|" + "---:|" * len(MODES)]
+        lines += [f"## {model}", "", "| | " + " | ".join(sources) + " |", "|---|" + "---:|" * len(sources)]
+        lines += [f"| {title} | " + " | ".join(str(value(mode)) for mode in sources) + " |" for title, value in measures] if total else []
+        everything = {mode: len(list(source.glob("*.json"))) for mode, source in sources.items()}
+        lines += ["", "Сравниваются только сеансы, у которых задача и повтор есть во всех столбцах. Всего сеансов: " + ", ".join(f"{mode} — {n}" for mode, n in everything.items()) + "."]
+        lines += ["", "Задачи, решено сеансов:", "", "| Задача | " + " | ".join(sources) + " |", "|---|" + "---:|" * len(sources)]
         for task in TASKS:
             if any(row[0] == task["имя"] for row in rows["без справки"]):
                 cells = []
-                for mode in MODES:
+                for mode in sources:
                     own = [v for name, _, v in rows[mode] if name == task["имя"]]
                     cells.append(f"{sum(v['решено'] for v in own)} из {len(own)}")
                 lines.append(f"| {task['имя']} | " + " | ".join(cells) + " |")
-        for mode in MODES:
+        for mode in sources:
             found = {}
             for name, _, verdict in rows[mode]:
                 for kind, message in verdict["замечания"]:
@@ -304,6 +311,8 @@ def main():
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--only", help="имена задач через запятую")
+    parser.add_argument("--mode", choices=list(MODES), help="только один режим")
+    parser.add_argument("--compare", action="append", default=[], metavar="НАЗВАНИЕ=КАТАЛОГ", help="для report: добавить столбец «со справкой» из другого каталога результатов")
     parser.add_argument("--results", default="results")
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--program", help="путь к claude или codex, если команды нет в PATH")

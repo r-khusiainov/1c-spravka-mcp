@@ -154,7 +154,7 @@ class PlatformContextMcpController(
     ): CallToolResult =
         call(request, listOf("typeName"), required = 1, { e -> if (e is PlatformTypeNotFoundException) searchService.suggest(typeName!!) else emptyList() }) {
             val type = searchService.getType(typeName!!)
-            formatter.formatConstructors(type.constructors, type.name)
+            formatter.formatConstructors(type.constructors, type.name, type.status.availability)
         }
 
     /**

@@ -8,7 +8,7 @@ spring:
       server:
         # Информация о сервере
         name: "1C Platform API Server"
-        version: "1.0.2"
+        version: "1.0.3"
         description: "MCP сервер для поиска по API платформы 1С Предприятие"
         instructions: "MCP сервер для поиска по API платформы 1С Предприятие. Выполняет поиск по свойствам, методам и типам."
         type: SYNC

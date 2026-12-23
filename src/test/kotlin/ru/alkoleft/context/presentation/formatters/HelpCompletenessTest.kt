@@ -13,7 +13,7 @@ import ru.alkoleft.context.business.entities.apiStatus
 
 /** Все типы и члены настоящей справки: карточки ничего не теряют, списки не разрастаются. */
 class HelpCompletenessTest {
-    private val formatter = MarkdownFormatterService()
+    private val formatter = MarkdownFormatterService(PlatformHelp.storage::enumValues)
     private val types get() = PlatformHelp.storage.types
 
     @Test
@@ -59,6 +59,21 @@ class HelpCompletenessTest {
         }
         val empty = types.filter { it.isEnum && it.properties.isEmpty() }.map { it.name }
         assertTrue(empty.size <= 3, "перечисления без значений: $empty")
+    }
+
+    @Test
+    fun `cards list values of the enumerations they mention`() {
+        fun card(type: String, member: String) = types.first { it.name == type }.let { owner -> formatter.formatMember(owner.members().first { it.name == member }, type) }
+        val values = card("ТабличныйДокумент", "ОриентацияСтраницы").lines().last()
+        assertTrue(values.startsWith("Значения ОриентацияСтраницы: ") && "Ландшафт" in values, values)
+        assertTrue("HS256" in card("ТокенДоступа", "Подписать"))
+        assertTrue("Значения" !in card("ТаблицаЗначений", "Сортировать"))
+    }
+
+    @Test
+    fun `constructors show availability of the type`() {
+        val type = types.first { it.name == "HTTPСоединение" }
+        assertTrue("Доступность типа: " in formatter.formatConstructors(type.constructors, type.name, type.status.availability))
     }
 
     @Test

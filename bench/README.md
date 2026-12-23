@@ -32,6 +32,13 @@ python3 run.py report
 
 У Claude Code отключены встроенные инструменты, поиск в интернете и пользовательские настройки, рабочий каталог пуст. Единственная разница между режимами — сервер справки.
 
+## Сравнение версий сервера
+
+```bash
+python3 run.py run --url http://127.0.0.1:8080/mcp --mode "со справкой" --results results-new
+python3 run.py report --compare "новая версия=results-new"
+```
+
 ## Codex
 
 ```bash

@@ -13,14 +13,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: temurin
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       # Остальным тестам нужен файл справки shcntx_ru.hbk: он принадлежит фирме 1С и в репозиторий не входит.
       - name: Сборка и тесты, которым не нужна справка 1С
         run: >
@@ -32,14 +32,14 @@ jobs:
           --tests '*.MarkdownFormatterServiceTest'
       - name: Проверка замера
         run: cd bench && python3 -m unittest test_bench
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Расширение Claude Desktop
         run: |
           (cd extension && node --test)
           bash extension/build.sh "$(ls build/libs/1c-spravka-mcp-*.jar)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: 1c-spravka-mcp
           path: |

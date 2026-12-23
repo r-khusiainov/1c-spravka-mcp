@@ -30,8 +30,12 @@ class PlatformContextStorage(
     var methods: List<MethodDefinition> = emptyList()
     var properties: List<PropertyDefinition> = emptyList()
     var types: List<PlatformTypeDefinition> = emptyList()
+    private var enums: Map<String, List<PropertyDefinition>> = emptyMap()
     private val indexInitialized = AtomicBoolean(false)
     private val lock = ReentrantReadWriteLock()
+
+    /** Значения перечисления; у других типов пусто. */
+    fun enumValues(typeName: String): List<PropertyDefinition> = enums[typeName].orEmpty()
 
     fun load() {
         logger.debug { "Вызвана загрузка платформенного контекста" }
@@ -101,6 +105,7 @@ class PlatformContextStorage(
             logger.info { "Одноимённых типов переименовано: $renamedCount" }
         }
         nameReplacementOwners()
+        enums = types.filter { it.isEnum }.associate { it.name to it.properties }
         logger.info { "Загружено: методы=${methods.size}, свойства=${properties.size}, типы=${types.size}" }
         indexInitialized.set(true)
     }

@@ -55,5 +55,6 @@ interface ResponseFormatterService {
     fun formatConstructors(
         result: List<Signature>,
         typeName: String,
+        typeAvailability: String? = null,
     ): String
 }

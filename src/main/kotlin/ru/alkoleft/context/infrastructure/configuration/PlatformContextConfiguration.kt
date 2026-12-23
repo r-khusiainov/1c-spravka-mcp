@@ -41,5 +41,5 @@ class PlatformContextConfiguration {
     fun contextLoader(): PlatformContextLoader = PlatformContextLoader()
 
     @Bean
-    fun formatter(): ResponseFormatterService = MarkdownFormatterService()
+    fun formatter(storage: PlatformContextStorage): ResponseFormatterService = MarkdownFormatterService(storage::enumValues)
 }

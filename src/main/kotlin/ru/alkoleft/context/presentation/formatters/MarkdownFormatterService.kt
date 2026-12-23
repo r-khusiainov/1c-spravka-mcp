@@ -7,7 +7,6 @@
 
 package ru.alkoleft.context.presentation.formatters
 
-import org.springframework.stereotype.Service
 import ru.alkoleft.context.business.entities.ApiStatus
 import ru.alkoleft.context.business.entities.Definition
 import ru.alkoleft.context.business.entities.MethodDefinition
@@ -23,9 +22,12 @@ import ru.alkoleft.context.infrastructure.persistent.storage.GLOBAL_CONTEXT_TYPE
  * Ответы для языковой модели: каждый знак ответа занимает её контекст, поэтому список — строка на элемент,
  * карточка — без повторов и пустой разметки, а размер списков ограничен.
  * Тексты справки в карточке не сокращаются.
+ *
+ * @param enumValues значения перечисления по имени типа; у остальных типов пусто
  */
-@Service
-class MarkdownFormatterService : ResponseFormatterService {
+class MarkdownFormatterService(
+    private val enumValues: (String) -> List<PropertyDefinition> = { emptyList() },
+) : ResponseFormatterService {
     override fun formatError(
         e: Throwable,
         suggestions: List<Definition>,
@@ -142,6 +144,7 @@ class MarkdownFormatterService : ResponseFormatterService {
     override fun formatConstructors(
         result: List<Signature>,
         typeName: String,
+        typeAvailability: String?,
     ): String {
         if (result.isEmpty()) return "У типа «$typeName» конструкторов в справке нет."
         // Действующие конструкторы раньше устаревших
@@ -159,7 +162,9 @@ class MarkdownFormatterService : ResponseFormatterService {
                 append(formatStatusDetails(if (common == null) signature.status else signature.status.copy(availability = null)))
             }.trimEnd()
         }
-        return variants + common?.let { "\n" + formatStatusDetails(ApiStatus(availability = it)).trimEnd() }.orEmpty()
+        // На страницах конструкторов доступности почти никогда нет: тогда приводится доступность самого типа
+        val ofType = typeAvailability?.takeIf { result.all { it.status.availability == null } }?.let { "\nДоступность типа: ${it.contexts()}" }.orEmpty()
+        return variants + common?.let { "\n" + formatStatusDetails(ApiStatus(availability = it)).trimEnd() }.orEmpty() + ofType + values(result.flatMap { it.types() })
     }
 
     private fun formatType(type: PlatformTypeDefinition): String =
@@ -298,7 +303,7 @@ class MarkdownFormatterService : ResponseFormatterService {
             method.returnDescription.trim().takeIf { it.isNotEmpty() }?.let { appendLine("Возвращает: $it") }
             append(formatNote(method.note))
             append(formatStatusDetails(method.status))
-        }.trimEnd()
+        }.trimEnd() + values(method.signature.flatMap { it.types() } + method.returnType.split(','))
 
     private fun formatProperty(
         property: PropertyDefinition,
@@ -311,7 +316,19 @@ class MarkdownFormatterService : ResponseFormatterService {
             if (property.description.isNotBlank()) appendLine(property.description.trim())
             append(formatNote(property.note))
             append(formatStatusDetails(property.status))
-        }.trimEnd()
+        }.trimEnd() + if (property.isEnumValue()) "" else values(property.propertyType.split(','))
+
+    private fun Signature.types() = parameters.flatMap { it.type.split(',') }
+
+    /** Значения перечислений, упомянутых в карточке: иначе агент пишет их по памяти (ОриентацияСтраницы.Альбом вместо Ландшафт). */
+    private fun values(types: List<String>): String =
+        types
+            .map { it.trim() }
+            .distinct()
+            .map { it to enumValues(it) }
+            .filter { (_, values) -> values.size in 1..MAX_ENUM_VALUES }
+            .take(MAX_ENUMS)
+            .joinToString("") { (type, values) -> "\nЗначения $type: " + values.joinToString(", ") { (if (it.status.isDeprecated) "⚠️" else "") + it.name } }
 
     private fun formatParameters(signature: Signature): String =
         if (signature.parameters.isEmpty()) {
@@ -376,6 +393,10 @@ class MarkdownFormatterService : ResponseFormatterService {
 
         /** Предел ответа с полными карточками, знаков (меньше порога Claude Code в 10 тысяч токенов). */
         private const val FULL_LIMIT = 24_000
+
+        /** Перечисления длиннее не раскрываются в карточке метода или свойства. */
+        private const val MAX_ENUM_VALUES = 15
+        private const val MAX_ENUMS = 5
 
         /** С какой длины карточка метода или свойства сокращается, знаков: описание форматной строки (15 тысяч) отдаётся целиком. */
         private const val CARD_LIMIT = 16_000
