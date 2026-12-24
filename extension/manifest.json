@@ -1,54 +1,51 @@
 {
   "manifest_version": "0.3",
   "name": "1c-spravka-mcp",
-  "display_name": "Синтакс-помощник платформы 1С",
-  "version": "1.0.3",
-  "description": "Синтакс-помощник 1С:Предприятие для Claude: методы, свойства, события, доступность и замены устаревшего — по справке вашей платформы.",
-  "long_description": "Claude проверяет имена, параметры, версию и доступность по справке платформы 1С, а не вспоминает их.\n\nНа своём компьютере: нужны установленная платформа 1С и Java 17 или новее. Настройки можно не заполнять, платформа найдётся сама.\n\nЧерез сервер в сети: укажите адрес сервера 1c-spravka-mcp, запущенного в режиме http. Java и платформа на вашем компьютере тогда не нужны.",
+  "display_name": "Синтаксис-помощник 1С",
+  "version": "0.0.0",
+  "description": "Синтакс-помощник 1С:Предприятие для Claude: сигнатуры, доступность и замены устаревшего — по справке вашей платформы. Java не нужна.",
+  "long_description": "Claude проверяет имена, параметры, версию и доступность по справке платформы 1С, а не вспоминает их.\n\nНастройки можно не заполнять: самая новая установленная платформа найдётся сама.\n\nЕсли в команде есть общий сервер справки, укажите только его адрес: платформа на вашем компьютере тогда не нужна.",
   "author": { "name": "Roman Khusiainov", "url": "https://github.com/r-khusiainov" },
   "repository": { "type": "git", "url": "https://github.com/r-khusiainov/1c-spravka-mcp" },
   "homepage": "https://github.com/r-khusiainov/1c-spravka-mcp",
   "license": "MIT",
   "keywords": ["1c", "1с", "bsl", "mcp", "синтакс-помощник"],
   "server": {
-    "type": "node",
-    "entry_point": "server/index.mjs",
+    "type": "binary",
+    "entry_point": "server/1c-spravka.exe",
     "mcp_config": {
-      "command": "node",
-      "args": ["${__dirname}/server/index.mjs"],
+      "command": "${__dirname}/server/1c-spravka.exe",
+      "args": ["--hints"],
       "env": {
-        "SPRAVKA_SERVER_URL": "${user_config.server_url}",
-        "SPRAVKA_PLATFORM_PATH": "${user_config.platform_path}",
-        "SPRAVKA_JAVA_PATH": "${user_config.java_path}"
+        "PLATFORM_CONTEXT_PATH": "${user_config.platform_path}",
+        "SPRAVKA_PLATFORM_VERSION": "${user_config.platform_version}",
+        "SPRAVKA_SERVER_URL": "${user_config.server_url}"
       }
     }
   },
   "user_config": {
+    "platform_version": {
+      "type": "string",
+      "title": "Версия платформы",
+      "description": "Например, 8.3.22. Если не заполнить, будет взята самая новая установленная.",
+      "required": false
+    },
     "platform_path": {
       "type": "directory",
       "title": "Каталог платформы 1С",
-      "description": "Можно не заполнять: будет взята самая новая установленная версия. Подходит и C:\\Program Files\\1cv8, и каталог конкретной версии.",
-      "required": false
-    },
-    "java_path": {
-      "type": "file",
-      "title": "Программа java",
-      "description": "Заполните, если основная Java на компьютере старше 17. Например, C:\\Program Files\\Java\\jdk-21\\bin\\java.exe",
+      "description": "Нужен, только если платформа установлена не в обычное место.",
       "required": false
     },
     "server_url": {
       "type": "string",
       "title": "Адрес сервера в сети",
-      "description": "Заполните, если справку отдаёт общий сервер: http://<сервер>:<порт>/mcp. Тогда первые две настройки не нужны.",
+      "description": "Заполните, если справку отдаёт общий сервер: http://<сервер>:<порт>/mcp или http://<сервер>:<порт>/mcp/8.3.22. Остальные настройки тогда не нужны.",
       "required": false
     }
   },
   "tools": [
-    { "name": "search", "description": "Поиск по имени, части имени или описанию" },
-    { "name": "info", "description": "Карточка глобального метода, свойства или типа" },
-    { "name": "getMember", "description": "Карточка метода, свойства или события типа" },
-    { "name": "getMembers", "description": "Список членов типа" },
-    { "name": "getConstructors", "description": "Варианты создания объекта" }
+    { "name": "lookup", "description": "Карточки методов, свойств, типов и конструкторов по списку имён" },
+    { "name": "search", "description": "Поиск по имени, части имени или описанию" }
   ],
-  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=18.0.0" } }
+  "compatibility": { "platforms": ["win32"] }
 }

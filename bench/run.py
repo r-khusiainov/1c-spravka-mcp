@@ -1,7 +1,7 @@
 """Замер: одни и те же задачи агент решает без справки и со справкой, скрипт проверяет код по эталону.
 
 python run.py run --url http://127.0.0.1:8080/mcp [--agent codex] [--model sonnet] [--repeat 3] [--only http-post,email]
-python run.py run --agent codex --jar mcp-bsl-context.jar --platform "C:\\Program Files\\1cv8\\8.3.27.1606"
+python run.py run --agent codex --server 1c-spravka-windows-amd64.exe --platform "C:\\Program Files\\1cv8\\8.3.27.1606"
 python run.py report [--compare 1.0.3=results-1.0.3]
 """
 import argparse
@@ -47,9 +47,9 @@ def evaluate(checker, task, answer):
 
 
 def server(options):
-    """Подключение справки: по адресу или запуском JAR на этом компьютере."""
-    if options.jar:
-        return {"command": options.java, "args": ["-jar", str(Path(options.jar).resolve()), "--platform-path", options.platform]}
+    """Подключение справки: по адресу или запуском программы на этом компьютере."""
+    if options.server:
+        return {"command": str(Path(options.server).resolve()), "args": ["--platform-path", options.platform]}
     return {"url": options.url}
 
 
@@ -176,8 +176,8 @@ def codex_session(program, task, with_help, options):
 
 
 def run(options, checker):
-    if options.jar and not options.platform:
-        sys.exit("Вместе с --jar укажите --platform: каталог платформы 1С")
+    if options.server and not options.platform:
+        sys.exit("Вместе с --server укажите --platform: каталог платформы 1С")
     program = shutil.which(options.program or options.agent) or sys.exit(f"Не найдена команда {options.program or options.agent}: установите её и выполните вход")
     session = {"claude": claude_session, "codex": codex_session}[options.agent]
     if options.agent == "codex":
@@ -301,9 +301,8 @@ def main():
     parser.add_argument("command", choices=["run", "report"])
     parser.add_argument("--index", default="index.json", help="эталон из helpindex.py")
     parser.add_argument("--url", default="http://127.0.0.1:8080/mcp", help="адрес сервера 1c-spravka-mcp в режиме http")
-    parser.add_argument("--jar", help="вместо адреса: JAR сервера, запускается на этом компьютере")
-    parser.add_argument("--platform", help="каталог платформы 1С для --jar")
-    parser.add_argument("--java", default="java")
+    parser.add_argument("--server", help="вместо адреса: программа 1c-spravka, запускается на этом компьютере")
+    parser.add_argument("--platform", help="каталог платформы 1С для --server")
     parser.add_argument("--agent", choices=["claude", "codex"], default="claude")
     parser.add_argument("--model", help="по умолчанию sonnet для claude и модель Codex по умолчанию")
     parser.add_argument("--effort", default="medium", help="глубина рассуждений, только для codex")

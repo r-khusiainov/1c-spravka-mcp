@@ -12,20 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
-          fetch-depth: 0
-      - uses: actions/setup-java@v5
-        with:
-          java-version: '17'
-          distribution: temurin
-      - uses: gradle/actions/setup-gradle@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - run: ./gradlew bootJar --no-daemon
-      - name: Расширение Claude Desktop
-        run: bash extension/build.sh "$(ls build/libs/1c-spravka-mcp-*.jar)" "${GITHUB_REF_NAME#v}"
+          go-version: stable
+          cache: false
+      - run: bash build.sh "${GITHUB_REF_NAME#v}"
       - name: Черновик выпуска
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/libs/1c-spravka-mcp-*.jar extension/1c-spravka-mcp-*.mcpb --draft --generate-notes
+        run: |
+          options=(--draft --title "$GITHUB_REF_NAME" --notes-file .github/release-notes.md)
+          if [[ $GITHUB_REF_NAME == *-* ]]; then options+=(--prerelease); fi  # v2.0.0-beta.1 — пробный выпуск
+          gh release create "$GITHUB_REF_NAME" dist/* "${options[@]}"

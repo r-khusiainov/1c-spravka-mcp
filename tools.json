@@ -1,0 +1,66 @@
+[
+  {
+    "name": "lookup",
+    "title": "Карточки справки 1С",
+    "description": "Точные карточки справки платформы 1С: сигнатура, параметры, результат, доступность, замена устаревшего. Перечисли все нужные имена одним запросом: «Тип.Член», «Новый Тип», глобальный метод, тип или перечисление целиком. Список членов по части имени: «ТаблицаФормы.*Строк*».",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "[\"HTTPСоединение.Получить\", \"Новый HTTPЗапрос\", \"СтрНайти\", \"ХешФункция\"]; до 20 имён"
+        },
+        "find": {
+          "type": "string",
+          "description": "Только строки карточек с этим текстом — для длинных карточек"
+        }
+      },
+      "required": [
+        "names"
+      ]
+    },
+    "annotations": {
+      "title": "Карточки справки 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search",
+    "title": "Поиск в справке 1С",
+    "description": "Поиск в справке платформы 1С:Предприятие (синтакс-помощник), когда точное имя неизвестно. Принимает имя, «Тип Член», «Тип.Член», английское имя или описание словами. Ответ — строка на элемент с сигнатурой.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Что искать: «СтрЗаменить», «Запрос Выполнить», «заменить подстроку»"
+        },
+        "type": {
+          "type": "string",
+          "description": "method, property или type; по умолчанию всё"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Сколько результатов, 1–50; по умолчанию 5"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "title": "Поиск в справке 1С",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]
