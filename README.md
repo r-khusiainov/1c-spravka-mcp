@@ -176,3 +176,7 @@ JAR появится в `build/libs/`. Расширение для Claude Deskto
 ## Лицензия
 
 [MIT](LICENSE). Авторские права: Koryakin Aleksey (исходный проект), Roman Khusiainov (доработки).
+
+![](https://infostart.ru/bitrix/templates/sandbox_empty/assets/tpl/abo/img/logo.svg)
+
+
