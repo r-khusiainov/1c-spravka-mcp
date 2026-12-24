@@ -2,6 +2,8 @@
 
 ![](https://infostart.ru/bitrix/templates/sandbox_empty/assets/tpl/abo/img/logo.svg)
 
+> **Есть пробная версия 2.0 без Java**: один исполняемый файл, первый ответ через 2–3 секунды. Скачать — [v2.0.0-beta.1](https://github.com/r-khusiainov/1c-spravka-mcp/releases/tag/v2.0.0-beta.1), описание — [в ветке `go`](https://github.com/r-khusiainov/1c-spravka-mcp/tree/go). Общий сервер и расширение обновляйте вместе.
+
 MCP-сервер, который отвечает на вопросы о платформе 1С:Предприятие по её собственной справке. Агент (Claude, Cursor, Codex и другие клиенты MCP) проверяет имя метода, параметры, версию и доступность, а не вспоминает их.
 
 - **Один JAR.** Не нужны векторная база, модель эмбеддингов, Docker и запущенная 1С. Справка читается из файла `shcntx_ru.hbk` вашей платформы.
