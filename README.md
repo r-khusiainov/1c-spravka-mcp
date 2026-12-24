@@ -1,5 +1,7 @@
 # 1c-spravka-mcp — синтакс-помощник 1С для ИИ-агентов
 
+![](https://infostart.ru/bitrix/templates/sandbox_empty/assets/tpl/abo/img/logo.svg)
+
 MCP-сервер, который отвечает на вопросы о платформе 1С:Предприятие по её собственной справке. Агент (Claude, Cursor, Codex и другие клиенты MCP) проверяет имя метода, параметры, версию и доступность, а не вспоминает их.
 
 - **Один JAR.** Не нужны векторная база, модель эмбеддингов, Docker и запущенная 1С. Справка читается из файла `shcntx_ru.hbk` вашей платформы.
@@ -176,7 +178,3 @@ JAR появится в `build/libs/`. Расширение для Claude Deskto
 ## Лицензия
 
 [MIT](LICENSE). Авторские права: Koryakin Aleksey (исходный проект), Roman Khusiainov (доработки).
-
-![](https://infostart.ru/bitrix/templates/sandbox_empty/assets/tpl/abo/img/logo.svg)
-
-
