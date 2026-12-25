@@ -21,7 +21,11 @@ const (
 	cardLimit     = 16_000 // с какой длины карточка сокращается
 	findLimit     = 8_000  // ответ с find
 	clipLimit     = 2_000  // сколько оставлять от одного текста сокращаемой карточки
+
+	exampleMark = "\nЕсть пример кода: find «Пример»"
 )
+
+func aboutExample(find string) bool { return strings.HasPrefix(strings.ToLower(find), "пример") }
 
 func length(s string) int { return utf8.RuneCountInString(s) }
 
@@ -66,7 +70,14 @@ func nothing(near []*item) string {
 func (x *index) card(i *item, find string) string {
 	card := x.fullCard(i)
 	if find = trim(find); find != "" {
+		if i.example != "" && aboutExample(find) {
+			head, _, _ := strings.Cut(card, "\n")
+			return head + "\n" + deprecation(i.status) + "Пример:\n" + i.example
+		}
 		return linesWith(card, find)
+	}
+	if i.example != "" {
+		card += exampleMark
 	}
 	size := length(card)
 	if i.kind == aType || size <= cardLimit {
@@ -75,6 +86,9 @@ func (x *index) card(i *item, find string) string {
 	short := x.fullCard(clipped(i))
 	if length(short) > size/2 { // много небольших текстов: сокращение почти ничего не даёт
 		return card
+	}
+	if i.example != "" {
+		short += exampleMark
 	}
 	return fmt.Sprintf("%s\nКарточка сокращена (полная — %d знаков). Строки со словом из пропущенного: тот же запрос с find.", short, size)
 }
@@ -227,9 +241,18 @@ func typeMembers(t *item, part string, extensions []*item) string {
 	return t.name + ": " + list(t, members) + more
 }
 
-func (x *index) constructorsCard(t *item) string {
+func (x *index) constructorsCard(t *item, find string) string {
 	if len(t.constructors) == 0 {
 		return "У типа «" + t.name + "» конструкторов в справке нет."
+	}
+	var examples []string
+	for _, c := range t.constructors {
+		if c.example != "" {
+			examples = append(examples, "Новый "+t.name+"("+c.names()+")\n"+deprecation(c.status)+"Пример:\n"+c.example)
+		}
+	}
+	if examples != nil && aboutExample(trim(find)) {
+		return strings.Join(examples, "\n\n")
 	}
 	// Доступность обычно одинакова у всех вариантов: тогда она выводится один раз в конце
 	common, same, none := t.constructors[0].status.availability, true, true
@@ -263,7 +286,10 @@ func (x *index) constructorsCard(t *item) string {
 	if none && t.status.availability != "" { // на страницах конструкторов доступности почти никогда нет: приводится доступность типа
 		result += "\nДоступность типа: " + contexts(t.status.availability)
 	}
-	return result + x.values(types)
+	if result += x.values(types); examples != nil {
+		result += exampleMark
+	}
+	return result
 }
 
 func (x *index) typeCard(t *item) string {

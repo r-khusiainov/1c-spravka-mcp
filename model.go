@@ -27,6 +27,7 @@ type item struct {
 	owner       string // тип-владелец; у типов и глобальных элементов пусто
 	description string
 	note        string
+	example     string
 	status      status
 
 	// метод и событие
@@ -257,7 +258,7 @@ func (l *loader) parse(p *page, k pageKind) (parsedPage, error) {
 }
 
 func (i *item) fill(p parsedPage) {
-	i.name, i.en, i.description, i.note, i.status = p.ru, p.en, p.description, p.note, p.status
+	i.name, i.en, i.description, i.note, i.example, i.status = p.ru, p.en, p.description, p.note, p.example, p.status
 }
 
 func (l *loader) callables(section *page, k kind, owner string) []*item {
@@ -315,7 +316,7 @@ func (l *loader) object(p *page) *item {
 			for n, c := range pages {
 				to := &t.constructors[n]
 				l.read(c, kindConstructor, false, func(p parsedPage) {
-					*to = signature{name: p.ru, description: p.description, note: p.note, status: p.status}
+					*to = signature{name: p.ru, description: p.description, note: p.note, example: p.example, status: p.status}
 					if len(p.signatures) > 0 {
 						to.parameters = p.signatures[0].parameters
 					}

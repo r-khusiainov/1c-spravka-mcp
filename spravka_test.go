@@ -42,6 +42,13 @@ func TestMethodPage(t *testing.T) {
 	}
 }
 
+func TestExamplePage(t *testing.T) {
+	page, err := parsePage(kindMethod, `<p class="V8SH_heading">Метод (Method)</p><p class="V8SH_chapter">Пример:</p><table><tr><td> <font>Если</font>&nbsp;А&nbsp;&gt;&nbsp;0&nbsp;<font>Тогда<BR></font>&nbsp;&nbsp;Б<font>(</font>);<br></td></tr></table><hr><p>Методическая информация</p>`)
+	if err != nil || page.example != "Если А > 0 Тогда\n  Б();" {
+		t.Errorf("%q %v", page.example, err)
+	}
+}
+
 func TestUnknownChapterIsAnError(t *testing.T) {
 	if _, err := parsePage(kindMethod, `<p class="V8SH_heading">А</p><p class="V8SH_chapter">Новый раздел:</p>`); err == nil {
 		t.Error("неизвестный раздел не замечен")
@@ -188,6 +195,28 @@ func TestLookup(t *testing.T) {
 	}
 	if text, _ = call(t, s, "lookup", map[string]any{"names": []string{"ВыгрузитьЖурналРегистрации"}, "find": "сеанс"}); !strings.Contains(text, "* Сеанс (Session)") {
 		t.Error(first(text, 300))
+	}
+}
+
+// Пример приходит только по запросу; в карточке — пометка, что он есть.
+func TestExample(t *testing.T) {
+	s := help(t)
+	for name, want := range map[string]string{
+		"СтрНайти":                   "→ Число\nПример:\nЕсли СтрНайти(Сотрудник.Имя, \"Сергей\") > 0 Тогда\n    Сообщить(",
+		"Новый Структура":            "Новый Структура(Ключи?, Значения?)\nПример:\nОтбор = Новый Структура(",
+		"ТаблицаЗначений":            "Тип ТаблицаЗначений\nПример:\n",
+		"ПоказатьИнформациюОбОшибке": "⚠️ Не рекомендуется",
+	} {
+		card, _ := call(t, s, "lookup", map[string]any{"names": []string{name}})
+		if !strings.Contains(card, exampleMark) || strings.Contains(card, "\nПример:\n") {
+			t.Errorf("%s: %s", name, card)
+		}
+		if text, _ := call(t, s, "lookup", map[string]any{"names": []string{name}, "find": "пример"}); !strings.Contains(text, want) || !strings.Contains(text, "\nПример:\n") {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+	if card, _ := call(t, s, "lookup", map[string]any{"names": []string{"ХешФункция"}}); strings.Contains(card, exampleMark) {
+		t.Error("пометка без примера")
 	}
 }
 

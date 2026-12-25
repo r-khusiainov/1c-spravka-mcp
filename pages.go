@@ -16,6 +16,7 @@ type parameter struct {
 
 type signature struct {
 	name, description, note string
+	example                 string
 	parameters              []parameter
 	status                  status
 }
@@ -32,6 +33,7 @@ type parsedPage struct {
 	ru, en       string
 	description  string
 	note         string
+	example      string // код с отступами
 	valueType    string // тип свойства или результата
 	valueText    string
 	readOnly     bool
@@ -153,7 +155,9 @@ func (p *pageParser) blockFor(title string) block {
 		if k == kindEnum {
 			return &valuesBlock{}
 		}
-	case "Пример:", "См. также:", "Использование в версии:", "Использование в интерфейсе:":
+	case "Пример:":
+		return &exampleBlock{}
+	case "См. также:", "Использование в версии:", "Использование в интерфейсе:":
 		return nil
 	}
 	if (callable || k == kindProperty) && !(k == kindMethod && strings.HasPrefix(title, "Вариант синтаксиса:")) {
@@ -385,6 +389,25 @@ type textBlock struct {
 }
 
 func (b *textBlock) finish(p *pageParser) { b.to(p, b.String()) }
+
+// exampleBlock — код из раздела «Пример». Отступы в справке набраны неразрывными пробелами, обычный пробел в начале строки — вёрстка.
+type exampleBlock struct{ out strings.Builder }
+
+func (b *exampleBlock) openTag(name string, _ map[string]string) {
+	if name == "br" || name == "p" {
+		b.out.WriteByte('\n')
+	}
+}
+func (b *exampleBlock) closeTag(string) {}
+func (b *exampleBlock) text(s string)   { b.out.WriteString(s) }
+
+func (b *exampleBlock) finish(p *pageParser) {
+	lines := strings.Split(b.out.String(), "\n")
+	for n, l := range lines {
+		lines[n] = trimRight(strings.ReplaceAll(strings.TrimLeft(l, " \t"), "\u00a0", " "))
+	}
+	p.page.example = strings.Trim(strings.Join(lines, "\n"), "\n")
+}
 
 // --- «Тип: А, Б. Описание»
 

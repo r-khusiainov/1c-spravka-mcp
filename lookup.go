@@ -59,7 +59,7 @@ func (x *index) cardByName(name, find string) string {
 	const constructor = "новый "
 	if strings.HasPrefix(strings.ToLower(name), constructor) {
 		typeName, _, _ := strings.Cut(name[len(constructor):], "(")
-		return x.constructorsByName(trim(typeName))
+		return x.constructorsByName(trim(typeName), find)
 	}
 	dot := strings.LastIndex(name, ".")
 	if dot >= 0 && strings.Contains(name, "*") {
@@ -197,7 +197,7 @@ func (x *index) similarTypes(name string) []*item {
 	return types
 }
 
-func (x *index) constructorsByName(name string) string {
+func (x *index) constructorsByName(name, find string) string {
 	t, err := x.typ(name)
 	if isAmbiguous(err) {
 		return failure(err, nil)
@@ -207,9 +207,9 @@ func (x *index) constructorsByName(name string) string {
 		if len(near) != 1 {
 			return failure(err, near)
 		}
-		return "«Новый " + name + "» в справке нет, похожее:\n" + x.constructorsByName(near[0].name)
+		return "«Новый " + name + "» в справке нет, похожее:\n" + x.constructorsByName(near[0].name, find)
 	}
-	card := x.constructorsCard(t)
+	card := x.constructorsCard(t, find)
 	other := x.replacement(t)
 	if other == nil || other.kind != aType {
 		return card
