@@ -44,6 +44,7 @@ func (b *book) index() (*index, error) {
 			return
 		}
 		b.loaded = newIndex(m)
+		b.loaded.language = loadLanguage(filepath.Dir(b.path))
 		log.Printf("Справка%s загружена за %d мс: методов %d, свойств %d, типов %d, файл %s",
 			strings.TrimRight(" "+b.version, " "), time.Since(started).Milliseconds(), len(m.methods), len(m.properties), len(m.types), b.path)
 		debug.FreeOSMemory() // разбор занимает заметно больше памяти, чем готовый индекс

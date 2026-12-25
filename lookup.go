@@ -31,7 +31,7 @@ func (x *index) lookup(names []string, find string) string {
 	size := 0
 next:
 	for _, name := range requested[:min(len(requested), maxNames)] {
-		card := x.cardByName(name, find)
+		card := x.withLanguage(name, find)
 		if size > 0 && size+length(card) > lookupLimit {
 			skipped = append(skipped, name)
 			continue

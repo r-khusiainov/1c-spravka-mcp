@@ -186,7 +186,7 @@ func TestLookup(t *testing.T) {
 			t.Errorf("%s: %s", name, first(text, 400))
 		}
 	}
-	text, _ := call(t, s, "lookup", map[string]any{"names": []string{"Массив.Добавить", "МАССИВ.ДОБАВИТЬ", "СтрНайти"}})
+	text, _ := call(t, s, "lookup", map[string]any{"names": []string{"Массив.Добавить", "МАССИВ.ДОБАВИТЬ", "СтрРазделить"}})
 	if strings.Count(text, separator) != 1 {
 		t.Error("повтор не убран")
 	}

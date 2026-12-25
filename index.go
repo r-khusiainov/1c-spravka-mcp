@@ -10,7 +10,8 @@ import (
 // index — поиск по именам (русским, английским, с опечатками) и по словам описаний.
 type index struct {
 	*model
-	names *typeNames
+	names    *typeNames
+	language *language // язык запросов и операторы встроенного языка
 
 	items      []*item // всё, кроме значений перечислений
 	byName     map[string][]*item

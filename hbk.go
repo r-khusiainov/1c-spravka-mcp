@@ -16,7 +16,7 @@ import (
 	"unicode/utf16"
 )
 
-// Файл справки shcntx_ru.hbk — контейнер 1С. Внутри нужны две записи:
+// Файл справки (*.hbk) — контейнер 1С. Внутри нужны две записи:
 // PackBlock — сжатое оглавление, FileStorage — ZIP со страницами HTML.
 
 type hbk struct {
@@ -88,9 +88,31 @@ func entities(data []byte) map[string][]byte {
 		for i := range units {
 			units[i] = binary.LittleEndian.Uint16(raw[2*i:])
 		}
-		result[string(utf16.Decode(units))] = data[body+2+9+20:][:size(body+2)]
+		if body == math.MaxInt32 { // запись без содержимого: IndexMainData в справке языка запросов
+			continue
+		}
+		result[string(utf16.Decode(units))] = chain(data, body, size)
 	}
 	return result
+}
+
+// chain собирает запись из цепочки блоков: небольшая справка хранит в них оглавление по частям.
+func chain(data []byte, at int, size func(int) int) []byte {
+	rest := size(at + 2)
+	var result []byte
+	for {
+		n := min(size(at+2+9), rest)
+		part := data[at+2+9+20:][:n]
+		next := size(at + 2 + 9 + 9)
+		if result == nil && n == rest {
+			return part
+		}
+		result = append(result, part...)
+		if rest -= n; rest <= 0 || next == math.MaxInt32 {
+			return result
+		}
+		at = next
+	}
 }
 
 // inflateFirst распаковывает первый файл ZIP по его локальному заголовку.

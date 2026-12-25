@@ -22,7 +22,7 @@ import (
 //go:embed tools.json
 var toolsJSON []byte
 
-const instructions = "Справка платформы 1С:Предприятие (синтакс-помощник)."
+const instructions = "Справка платформы 1С:Предприятие (синтакс-помощник): API платформы, язык запросов, операторы встроенного языка."
 
 // hints — подробные правила для Claude, включаются параметром --hints. По умолчанию выключены:
 // ChatGPT повторяет этот текст в описании каждого инструмента.
@@ -220,6 +220,7 @@ func (b *book) call(tool string, raw map[string]json.RawMessage) (string, error)
 		if name := trim(query); len(found) > 0 && !strings.ContainsAny(name, " .\t\n") && !x.known(name) {
 			text = "Точного имени «" + name + "» в справке нет. Близкое:\n" + text
 		}
+		text = x.withTopics(text, query, filter, len(found) == 0)
 		return text + a.remark(), nil
 	}
 	return "", errUnknownTool
