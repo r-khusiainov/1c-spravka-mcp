@@ -189,7 +189,7 @@ func (x *index) unknown(name, find string) string {
 
 func (x *index) similarTypes(name string) []*item {
 	var types []*item
-	for _, i := range append(x.suggest(name), x.search(name, only(aType), 3)...) {
+	for _, i := range append(x.suggest(name), x.search(name, new(aType), 3)...) {
 		if i.kind == aType && !contains(types, i) {
 			types = append(types, i)
 		}
@@ -226,7 +226,7 @@ func replacementTitle(old, other *item) string {
 	}
 	have := set(strings.Split(now, ", ")...)
 	var lost []string
-	for _, place := range strings.Split(contexts(old.status.availability), ", ") {
+	for place := range strings.SplitSeq(contexts(old.status.availability), ", ") {
 		if place != "" && !have[place] {
 			lost = append(lost, place)
 		}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -88,10 +89,8 @@ func topicKey(name string) string {
 
 func (l *language) name(name string, t *topic) {
 	key := topicKey(name)
-	for _, known := range l.names[key] {
-		if known == t {
-			return
-		}
+	if slices.Contains(l.names[key], t) {
+		return
 	}
 	if key != "" {
 		l.names[key] = append(l.names[key], t)
@@ -299,7 +298,7 @@ func loadStatements(h *hbk, l *language) error {
 		if t == nil {
 			continue
 		}
-		for _, pair := range strings.Fields(inner.words) {
+		for pair := range strings.FieldsSeq(inner.words) {
 			ru, en, _ := strings.Cut(pair, "=")
 			if !strings.Contains(t.text, ru) {
 				continue
@@ -386,7 +385,7 @@ func (t *topic) line() string {
 		s += " (" + w + ")"
 	}
 	text := t.text
-	for _, l := range strings.Split(t.text, "\n") { // первая фраза, а не «Синтаксис:» и не запись вызова
+	for l := range strings.SplitSeq(t.text, "\n") { // первая фраза, а не «Синтаксис:» и не запись вызова
 		if length(l) > 30 && strings.Contains(l, " ") && strings.ContainsAny(l[len(l)-1:], ".:;") && !strings.Contains(l, "синтаксиса") {
 			text = l
 			break
@@ -422,11 +421,11 @@ func (x *index) withLanguage(name, find string) string {
 }
 
 func topicLines(topics []*topic) string {
-	s := ""
+	var s strings.Builder
 	for _, t := range topics {
-		s += "\n" + t.line()
+		s.WriteString("\n" + t.line())
 	}
-	return s
+	return s.String()
 }
 
 // withTopics добавляет к ответу search страницы о языке. Найденное в основной справке не меняется.
@@ -501,7 +500,7 @@ func (l *language) joined(query string) []*topic {
 		return nil
 	}
 	var words []string
-	for _, w := range strings.Fields(strings.ToLower(query)) {
+	for w := range strings.FieldsSeq(strings.ToLower(query)) {
 		if s := stems(w); len(s) > 0 && !languageWords[s[0]] {
 			words = append(words, w)
 		}
@@ -537,11 +536,12 @@ func (l *language) search(query string) []*topic {
 	}
 	var found []scored
 	for _, t := range l.topics {
-		head := t.title + " " + firstLine(t.text)
+		var head strings.Builder
+		head.WriteString(t.title + " " + firstLine(t.text))
 		for _, w := range t.words {
-			head += " " + w[0] + " " + w[1]
+			head.WriteString(" " + w[0] + " " + w[1])
 		}
-		inHead, inText := set(stems(head)...), set(stems(t.text)...)
+		inHead, inText := set(stems(head.String())...), set(stems(t.text)...)
 		value := 0
 		for _, w := range words {
 			switch {
@@ -678,7 +678,7 @@ func plainPage(source string) (title, text string) {
 	parseHTML(lineBreak.ReplaceAllString(source, " "), p)
 	title = strings.TrimSuffix(oneSpace(p.title.String()), ":")
 	var lines []string
-	for _, l := range strings.Split(p.out.String(), "\n") {
+	for l := range strings.SplitSeq(p.out.String(), "\n") {
 		l = strings.TrimSuffix(oneSpace(l), " |")
 		low := strings.ToLower(l)
 		if strings.Trim(l, "| *") == "" || low == "методическая информация" || strings.HasPrefix(low, "см. также") || len(lines) == 0 && strings.EqualFold(oneSpace(l), title) {

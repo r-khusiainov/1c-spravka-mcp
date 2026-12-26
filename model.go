@@ -206,9 +206,7 @@ func (l *loader) run() {
 	next := make(chan func() error, 256)
 	var wait sync.WaitGroup
 	for range max(runtime.NumCPU(), 2) {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			for job := range next {
 				if err := job(); err != nil {
 					l.mu.Lock()
@@ -216,7 +214,7 @@ func (l *loader) run() {
 					l.mu.Unlock()
 				}
 			}
-		}()
+		})
 	}
 	for _, job := range l.jobs {
 		next <- job
@@ -446,7 +444,7 @@ func deprecatedShare(t *item) float64 {
 
 func availabilityWidth(t *item) int {
 	count := 0
-	for _, part := range strings.Split(contexts(t.status.availability), ",") {
+	for part := range strings.SplitSeq(contexts(t.status.availability), ",") {
 		if trim(part) != "" {
 			count++
 		}

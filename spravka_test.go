@@ -49,6 +49,32 @@ func TestExamplePage(t *testing.T) {
 	}
 }
 
+// Испорченный файл справки — ошибка, а не зависание.
+func TestEmptyBlockInChain(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("ожидалась ошибка")
+		}
+	}()
+	chain(make([]byte, 100), 0, func(at int) int {
+		if at == 2 { // размер всей записи; у самого блока и размер, и следующий адрес — 0
+			return 50
+		}
+		return 0
+	})
+}
+
+// FuzzPage: разбор любой страницы заканчивается без паники.
+func FuzzPage(f *testing.F) {
+	f.Add("<")
+	f.Add(`<p class="V8SH_heading">Метод (Method)</p><p class="V8SH_chapter">Параметры:</p><div class="V8SH_rubric"><p>&lt;А&gt; (необязательный)</p></div>Тип: <a href="v8help://1">Число</a>. <br><p class="V8SH_chapter">Пример:</p><table><tr><td>А</td></tr></table>`)
+	f.Fuzz(func(_ *testing.T, source string) {
+		for kind := kindMethod; kind <= kindMethod+5; kind++ {
+			_, _ = parsePage(kind, source)
+		}
+	})
+}
+
 func TestUnknownChapterIsAnError(t *testing.T) {
 	if _, err := parsePage(kindMethod, `<p class="V8SH_heading">А</p><p class="V8SH_chapter">Новый раздел:</p>`); err == nil {
 		t.Error("неизвестный раздел не замечен")
@@ -282,7 +308,7 @@ func TestWrongCalls(t *testing.T) {
 	}{
 		{"lookup", `{}`, "не указан обязательный параметр names"}, {"lookup", `{"names":[" "]}`, "names — список имён"}, {"lookup", `{"names":5}`, "параметр names"},
 		{"search", `{}`, "не указан обязательный параметр query"}, {"search", `{"query":"Массив","limit":0}`, "limit — от 1 до 50"},
-		{"search", `{"query":"Массив","type":"абв"}`, "Неизвестный тип"},
+		{"search", `{"query":"Массив","type":"абв"}`, "неизвестный тип"},
 	} {
 		if text, failed := call(t, s, c.tool, json.RawMessage(c.arguments)); !failed || !strings.Contains(text, c.want) {
 			t.Errorf("%s%s: %s", c.tool, c.arguments, text)

@@ -27,6 +27,22 @@ jobs:
       - run: go test -v .
       - run: go run . --version
 
+  # Гонки, устаревшие приёмы, частые ошибки и известные уязвимости
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: test -z "$(gofmt -s -l .)"
+      - run: test -z "$(go fix -diff ./...)"
+      - run: go test -race .
+      - run: go test -run '^$' -fuzz FuzzPage -fuzztime 30s .
+      - run: go run honnef.co/go/tools/cmd/staticcheck@latest .
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest .
+
   build:
     runs-on: ubuntu-latest
     steps:

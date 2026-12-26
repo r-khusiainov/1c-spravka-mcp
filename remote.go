@@ -45,8 +45,7 @@ func (r *remote) send(params json.RawMessage) (json.RawMessage, error) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	answer, err := r.client.Do(request)
-	var network *net.OpError
-	if errors.As(err, &network) {
+	if _, ok := errors.AsType[*net.OpError](err); ok {
 		return nil, fmt.Errorf("сервер %s не отвечает", r.url)
 	}
 	if err != nil {
@@ -57,7 +56,7 @@ func (r *remote) send(params json.RawMessage) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range strings.Split(string(data), "\n") { // ответ бывает и простым JSON, и потоком событий
+	for line := range strings.SplitSeq(string(data), "\n") { // ответ бывает и простым JSON, и потоком событий
 		line = trim(strings.TrimPrefix(trim(line), "data:"))
 		var message struct {
 			Result json.RawMessage

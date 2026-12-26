@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
 
-func only(k kind) *kind { return &k }
+//go:fix inline
+func only(k kind) *kind { return new(k) }
 
 type hit struct {
 	item     *item
@@ -394,10 +396,5 @@ func (x *index) suggestMembers(typeName, name string) []*item {
 }
 
 func contains(items []*item, wanted *item) bool {
-	for _, i := range items {
-		if i == wanted {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(items, wanted)
 }

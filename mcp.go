@@ -231,13 +231,13 @@ func kindByName(name string) (*kind, error) {
 	case "", "null", "all", "any", "все", "любой":
 		return nil, nil
 	case "type", "object", "class", "datatype", "объект", "класс", "тип", "структура", "данные":
-		return only(aType), nil
+		return new(aType), nil
 	case "method", "метод", "функция", "процедура":
-		return only(aMethod), nil
+		return new(aMethod), nil
 	case "property", "свойство", "реквизит", "поле", "атрибут":
-		return only(aProperty), nil
+		return new(aProperty), nil
 	}
-	return nil, errors.New("Неизвестный тип '" + name + "' искомого элемента")
+	return nil, errors.New("неизвестный тип '" + name + "' искомого элемента")
 }
 
 // --- стандартный ввод-вывод
@@ -250,15 +250,13 @@ func serveStdio(b *book, in io.Reader, out io.Writer) error {
 	for {
 		message, err := reader.ReadBytes('\n')
 		if message = []byte(trim(string(message))); len(message) > 0 {
-			calls.Add(1)
-			go func() {
-				defer calls.Done()
+			calls.Go(func() {
 				if answer := b.handle(message); answer != nil {
 					write.Lock()
 					defer write.Unlock()
 					_ = encode(out, answer)
 				}
-			}()
+			})
 		}
 		if err == io.EOF {
 			return nil
@@ -322,7 +320,7 @@ func allowedOrigin(origin string) bool {
 	if origin == "" {
 		return true
 	}
-	for _, allowed := range strings.Split(os.Getenv("MCP_ALLOWED_ORIGINS"), ",") {
+	for allowed := range strings.SplitSeq(os.Getenv("MCP_ALLOWED_ORIGINS"), ",") {
 		if allowed = strings.TrimRight(trim(allowed), "/"); allowed != "" && strings.EqualFold(allowed, origin) {
 			return true
 		}

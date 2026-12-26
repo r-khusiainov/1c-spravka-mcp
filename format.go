@@ -106,7 +106,7 @@ func (x *index) fullCard(i *item) string {
 // linesWith — заголовок карточки и строки с query; за найденной строкой идут вложенные в неё.
 func linesWith(card, query string) string {
 	var lines []string
-	for _, l := range strings.Split(card, "\n") {
+	for l := range strings.SplitSeq(card, "\n") {
 		if trim(l) != "" {
 			lines = append(lines, l)
 		}
@@ -203,7 +203,7 @@ var sentenceEnd = regexp.MustCompile(`[.!?][\t\n\v\f\r ]+[А-ЯЁA-Z]`)
 
 // brief — первая фраза описания.
 func brief(text string, limit int) string {
-	for _, l := range strings.Split(text, "\n") {
+	for l := range strings.SplitSeq(text, "\n") {
 		if l = trim(l); l == "" {
 			continue
 		}
@@ -558,11 +558,12 @@ func parameters(s signature) string {
 	if len(s.parameters) == 0 {
 		return ""
 	}
-	result := "Параметры («?» — необязательный):\n"
+	var result strings.Builder
+	result.WriteString("Параметры («?» — необязательный):\n")
 	for _, p := range s.parameters {
-		result += "- " + p.mark() + " (" + union(p.typ, 0) + "): " + trim(p.description) + "\n"
+		result.WriteString("- " + p.mark() + " (" + union(p.typ, 0) + "): " + trim(p.description) + "\n")
 	}
-	return result
+	return result.String()
 }
 
 func (p parameter) mark() string {

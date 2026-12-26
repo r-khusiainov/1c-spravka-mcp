@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сборка всех платформ в dist/: bash build.sh 2.0.0. Нужны Go 1.24 или новее и Python 3.
+# Сборка всех платформ в dist/: bash build.sh 2.0.0. Нужны Go 1.26 или новее и Python 3.
 set -euo pipefail
 cd "$(dirname "$0")"
 version=${1:?Укажите версию}

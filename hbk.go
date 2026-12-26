@@ -107,6 +107,9 @@ func chain(data []byte, at int, size func(int) int) []byte {
 		if result == nil && n == rest {
 			return part
 		}
+		if n == 0 { // иначе блок, который ссылается на себя, читался бы бесконечно
+			panic("пустой блок в цепочке")
+		}
 		result = append(result, part...)
 		if rest -= n; rest <= 0 || next == math.MaxInt32 {
 			return result

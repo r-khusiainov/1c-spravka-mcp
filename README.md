@@ -178,7 +178,7 @@ claude mcp add --transport http 1c-syntax-helper http://<адрес>:8080/mcp
 
 ## Сборка и тесты
 
-Нужен Go 1.24 или новее, для расширения — ещё Python 3. Сторонних библиотек нет.
+Нужен Go 1.26 или новее, для расширения — ещё Python 3. Сторонних библиотек нет.
 
 ```bash
 go build -o 1c-spravka .

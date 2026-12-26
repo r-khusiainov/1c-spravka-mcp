@@ -2,6 +2,7 @@ package main
 
 import (
 	"html"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -114,14 +115,17 @@ func (p *htmlParser) line(s string) {
 // tag разбирает тег в начале s и возвращает остаток.
 func (p *htmlParser) tag(s string) string {
 	if strings.HasPrefix(s, "<!--") {
-		if end := strings.Index(s, "-->"); end >= 0 {
-			return s[end+3:]
+		if _, after, ok := strings.Cut(s, "-->"); ok {
+			return after
 		}
 		return ""
 	}
+	if len(s) == 1 { // «<» в самом конце страницы
+		return ""
+	}
 	if s[1] == '!' || s[1] == '?' {
-		if end := strings.IndexByte(s, '>'); end >= 0 {
-			return s[end+1:]
+		if _, after, ok := strings.Cut(s, ">"); ok {
+			return after
 		}
 		return ""
 	}
@@ -220,8 +224,8 @@ func (p *htmlParser) close(name string) {
 		}
 		return
 	}
-	for i := len(p.stack) - 1; i >= 0; i-- {
-		if p.stack[i] == name {
+	for i, v := range slices.Backward(p.stack) {
+		if v == name {
 			for len(p.stack) > i {
 				p.pop()
 			}

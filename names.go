@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -108,10 +109,8 @@ func newTypeNames(m *model) *typeNames {
 
 func (n *typeNames) alias(name string, t *item) {
 	key := strings.ToLower(name)
-	for _, other := range n.aliases[key] {
-		if other == t {
-			return
-		}
+	if slices.Contains(n.aliases[key], t) {
+		return
 	}
 	n.aliases[key] = append(n.aliases[key], t)
 }
@@ -160,7 +159,7 @@ func (n *typeNames) owners(name string) []*item {
 	}
 	var found []*item
 	if types := n.propertyTypes[strings.ToLower(name)]; types != "" {
-		for _, t := range strings.Split(types, ",") {
+		for t := range strings.SplitSeq(types, ",") {
 			found = append(found, n.candidates(trim(t))...)
 		}
 	}
@@ -180,10 +179,8 @@ func (n *typeNames) concrete(name string) []*item {
 	if len(parts) < 2 || strings.ContainsAny(name, " \t\r\n") {
 		return nil
 	}
-	for _, part := range parts {
-		if part == "" {
-			return nil
-		}
+	if slices.Contains(parts, "") {
+		return nil
 	}
 	var found []*item
 	for _, t := range n.aliases[strings.ToLower(parts[0])] {

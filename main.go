@@ -282,7 +282,7 @@ func run() error {
 		}
 		address := *host + ":" + strconv.Itoa(*port)
 		log.Printf("Адрес http://%s/mcp, версии справки: %s", address, s)
-		server := &http.Server{Addr: address, Handler: s, ReadHeaderTimeout: 10 * time.Second}
+		server := &http.Server{Addr: address, Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 		return server.ListenAndServe()
 	}
 	return fmt.Errorf("--mode — stdio или http, получено %q", *mode)
