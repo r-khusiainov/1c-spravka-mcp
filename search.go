@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-//go:fix inline
-func only(k kind) *kind { return new(k) }
-
 type hit struct {
 	item     *item
 	priority int // меньше — выше

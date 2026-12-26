@@ -205,7 +205,7 @@ func (b *book) call(tool string, raw map[string]json.RawMessage) (string, error)
 			return "", err
 		}
 		if trim(query) == "" {
-			return "", errors.New("Запрос не может быть пустым")
+			return "", errors.New("запрос не может быть пустым")
 		}
 		if filter == nil && preprocessorQueries[strings.ToLower(trim(strings.TrimPrefix(trim(query), "#")))] {
 			return preprocessor + a.remark(), nil
