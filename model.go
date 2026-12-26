@@ -408,6 +408,8 @@ func disambiguate(types []*item) {
 			switch {
 			case suffix != "" && suffix != availabilitySuffix(primary):
 				name, note = t.name+" ("+suffix+")", "Одноимённый тип с более широкой доступностью: `"+primary.name+"`."
+			case strings.Contains(toc, "#&^@") && t.en != "": // в 8.5.1 к повторному имени в оглавлении приписан мусор «#&^@^%&*^#1»
+				name, note = t.name+" ("+t.en+")", "Одноимённый тип: `"+primary.name+"` ("+primary.en+")."
 			case toc != "" && !strings.EqualFold(toc, t.name) && !used[strings.ToLower(toc)]:
 				name, note = toc, "Имя из оглавления справки; страница справки общая с типом `"+primary.name+"`."
 			case deprecatedShare(t) > deprecatedShare(primary):
