@@ -2,7 +2,7 @@
 
 ![](https://infostart.ru/bitrix/templates/sandbox_empty/assets/tpl/abo/img/logo.svg)
 
-> **Есть пробная версия 2.0 без Java**: один исполняемый файл, первый ответ через 2–3 секунды. Скачать — [v2.0.0-beta.3](https://github.com/r-khusiainov/1c-spravka-mcp/releases/tag/v2.0.0-beta.3), описание — [в ветке `go`](https://github.com/r-khusiainov/1c-spravka-mcp/tree/go). Общий сервер и расширение обновляйте вместе.
+> **Это прежняя версия на Java, 1.0.3.** Основная версия 2.0 написана на Go и работает без Java: [ветка `main`](https://github.com/r-khusiainov/1c-spravka-mcp), [выпуски](https://github.com/r-khusiainov/1c-spravka-mcp/releases). Здесь исправляются только серьёзные ошибки.
 
 MCP-сервер, который отвечает на вопросы о платформе 1С:Предприятие по её собственной справке. Агент (Claude, Cursor, Codex и другие клиенты MCP) проверяет имя метода, параметры, версию и доступность, а не вспоминает их.
 
