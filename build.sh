@@ -10,8 +10,6 @@ for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64 darwin/amd64; d
   [[ $target == windows/* ]] && name="$name.exe"
   CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -ldflags "-s -w -X main.programVersion=$version" -o "$name" .
 done
-(cd dist && sha256sum * | tee SHA256SUMS)
-
 # Расширение Claude Desktop для Windows: это архив ZIP с manifest.json и программой
 python3 - "$version" <<'PY'
 import json, sys, zipfile
@@ -23,3 +21,4 @@ with zipfile.ZipFile(f"dist/1c-spravka-mcp-{version}.mcpb", "w", zipfile.ZIP_DEF
     archive.write("dist/1c-spravka-windows-amd64.exe", "server/1c-spravka.exe")
     archive.write("LICENSE", "LICENSE")
 PY
+(cd dist && sha256sum * | tee SHA256SUMS)
